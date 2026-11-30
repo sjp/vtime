@@ -2,11 +2,12 @@
 // station's departure board lists them, each marked with whether it gets you to a chosen
 // destination and, if not, why not.
 
+import { activeServices } from "./calendar.ts";
+import { alightIndex, boardIndex } from "./ride.ts";
 import { searchWindow, type Departure, type SearchOptions } from "./searchWindow.ts";
 import type { StationTrips } from "./stationIndex.ts";
-import { activeServices } from "./calendar.ts";
 import { dayOffset, melbourneParts, serviceInstant } from "./time.ts";
-import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
+import type { Timetable } from "./timetable.ts";
 
 const MINUTE = 60_000;
 
@@ -74,61 +75,45 @@ function directionsBetween(
   for (const tripIdx of stationTrips[from]) {
     const trip = timetable.trips[tripIdx];
     const stops = trip[5];
-    const boardIdx = stops.findIndex(
-      ([station, , , flags]) => station === from && (flags & NO_PICKUP) === 0,
-    );
-    if (boardIdx < 0) {
-      continue;
-    }
-    for (let j = boardIdx + 1; j < stops.length; j++) {
-      if (stops[j][0] === to && (stops[j][3] & NO_DROPOFF) === 0) {
-        directions.add(trip[2]);
-        break;
-      }
+    const boardIdx = boardIndex(stops, from);
+    if (boardIdx >= 0 && alightIndex(stops, to, boardIdx) >= 0) {
+      directions.add(trip[2]);
     }
   }
   return directions;
 }
 
-/** How a trip boarded at stop `boardIdx` relates to the destination `to`. */
-function classify(
+/** Why a trip boarded at stop `boardIdx` doesn't take you to `to`, which it can't set down at after that. */
+function whyNot(
   timetable: Timetable,
   tripIdx: number,
   boardIdx: number,
-  to: number | undefined,
+  to: number,
   directions: ReadonlySet<number>,
-): { kind: BoardMatch["kind"]; alightIdx: number } {
-  if (to === undefined) {
-    return { kind: "none", alightIdx: -1 };
-  }
+): BoardMatch["kind"] {
   const trip = timetable.trips[tripIdx];
   const stops = trip[5];
-  let restricted = false;
-  // Leave at the last stop at `to` that allows it, as the journey search does.
-  for (let j = stops.length - 1; j > boardIdx; j--) {
+  for (let j = boardIdx + 1; j < stops.length; j++) {
     if (stops[j][0] === to) {
-      if ((stops[j][3] & NO_DROPOFF) === 0) {
-        return { kind: "yes", alightIdx: j };
-      }
-      restricted = true;
+      return "set-down-restricted";
     }
-  }
-  if (restricted) {
-    return { kind: "set-down-restricted", alightIdx: -1 };
   }
   for (let j = 0; j < boardIdx; j++) {
     if (stops[j][0] === to) {
-      return { kind: "wrong-way", alightIdx: -1 };
+      return "wrong-way";
     }
   }
   // Only when every train that goes there runs one way can the direction say anything.
   if (directions.size === 1 && !directions.has(trip[2])) {
-    return { kind: "wrong-way", alightIdx: -1 };
+    return "wrong-way";
   }
-  return { kind: "no-stop", alightIdx: -1 };
+  return "no-stop";
 }
 
-/** Every trip on one service day that you can board at `from` and ride on from there. */
+/**
+ * Every trip on one service day that you can board at `from` and ride on from there, or
+ * with `onlyTo`, only those that take you to `to`.
+ */
 function collect(
   timetable: Timetable,
   stationTrips: StationTrips,
@@ -150,16 +135,20 @@ function collect(
       continue;
     }
     const stops = trip[5];
-    const boardIdx = stops.findIndex(
-      ([station, , , flags]) => station === from && (flags & NO_PICKUP) === 0,
-    );
+    const boardIdx = boardIndex(stops, from);
     // A train that ends here isn't a departure.
     if (boardIdx < 0 || boardIdx === stops.length - 1) {
       continue;
     }
-    const { kind, alightIdx } = classify(timetable, tripIdx, boardIdx, to, directions);
-    if (onlyTo && kind !== "yes") {
+    const alightIdx = to === undefined ? -1 : alightIndex(stops, to, boardIdx);
+    if (onlyTo && alightIdx < 0) {
       continue;
+    }
+    let kind: BoardMatch["kind"] = "yes";
+    if (to === undefined) {
+      kind = "none";
+    } else if (alightIdx < 0) {
+      kind = whyNot(timetable, tripIdx, boardIdx, to, directions);
     }
     found.push({
       dep: base + stops[boardIdx][2] * MINUTE,
@@ -216,8 +205,11 @@ export function searchBoard(
   onlyTo = false,
 ): BoardResult {
   const startDate = melbourneParts(start).date;
+  // With onlyTo, every row goes to the destination, so no row needs the directions.
   const directions =
-    to === undefined ? new Set<number>() : directionsBetween(timetable, stationTrips, from, to);
+    to === undefined || onlyTo
+      ? new Set<number>()
+      : directionsBetween(timetable, stationTrips, from, to);
   const { earlier, later } = searchWindow(timetable, start, options, (serviceDate) =>
     collect(timetable, stationTrips, from, to, directions, serviceDate, onlyTo),
   );
