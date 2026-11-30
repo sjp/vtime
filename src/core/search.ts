@@ -1,17 +1,15 @@
 // Journey search: every direct train you can board at one station and leave at another,
-// in departure order, around an instant. It searches instants rather than one calendar
-// day, so results flow across midnight: a trip timed 25:10 on one service day departs at
-// 01:10 the next morning, and appears among that morning's departures.
+// in departure order, around an instant. It is the departure board with only the trains
+// that take you to the destination, so the two always agree.
 
-import { activeServices } from "./calendar.ts";
+import { searchBoard, type BoardRow } from "./board.ts";
+import type { SearchOptions } from "./searchWindow.ts";
 import type { StationTrips } from "./stationIndex.ts";
-import { searchWindow, type Departure, type SearchOptions } from "./searchWindow.ts";
-import { dayOffset, melbourneParts, serviceInstant } from "./time.ts";
-import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
-
-const MINUTE = 60_000;
+import type { Timetable } from "./timetable.ts";
 
 export type { SearchOptions } from "./searchWindow.ts";
+
+const MINUTE = 60_000;
 
 /** One train you can catch from one station to another. */
 export interface Journey {
@@ -47,84 +45,23 @@ interface SearchResult {
   later: Journey[];
 }
 
-/** A match before its day offsets are worked out, which only the returned few need. */
-interface Candidate extends Departure {
-  arr: number;
-  serviceDate: string;
-  boardIdx: number;
-  alightIdx: number;
-}
-
-/** Every trip on one service day that you can board at `from` and leave at `to`. */
-function collect(
-  timetable: Timetable,
-  stationTrips: StationTrips,
-  from: number,
-  to: number,
-  serviceDate: string,
-): Candidate[] {
-  const services = activeServices(timetable, serviceDate);
-  const found: Candidate[] = [];
-  if (services.size === 0) {
-    return found;
+/** A board row that takes you to the destination, as a journey. */
+function toJourney({ match, ...row }: BoardRow): Journey {
+  if (match.kind !== "yes") {
+    throw new Error(`Train ${row.trainNo} doesn't go to the destination`);
   }
-  const base = serviceInstant(serviceDate, 0);
-  for (const tripIdx of stationTrips[from]) {
-    const trip = timetable.trips[tripIdx];
-    if (!services.has(trip[0])) {
-      continue;
-    }
-    const stops = trip[5];
-    // Board at the first stop at `from` that allows it and leave at the last stop at `to`
-    // that allows it, so a trip that called at either station twice still gives the
-    // longest valid ride.
-    let boardIdx = -1;
-    for (let i = 0; i < stops.length; i++) {
-      if (stops[i][0] === from && (stops[i][3] & NO_PICKUP) === 0) {
-        boardIdx = i;
-        break;
-      }
-    }
-    if (boardIdx < 0) {
-      continue;
-    }
-    let alightIdx = -1;
-    for (let j = stops.length - 1; j > boardIdx; j--) {
-      if (stops[j][0] === to && (stops[j][3] & NO_DROPOFF) === 0) {
-        alightIdx = j;
-        break;
-      }
-    }
-    if (alightIdx < 0) {
-      continue;
-    }
-    found.push({
-      dep: base + stops[boardIdx][2] * MINUTE,
-      arr: base + stops[alightIdx][1] * MINUTE,
-      tripIdx,
-      serviceDate,
-      boardIdx,
-      alightIdx,
-      trainNo: trip[4],
-    });
-  }
-  return found;
-}
-
-function toJourney(timetable: Timetable, startDate: string, candidate: Candidate): Journey {
-  const trip = timetable.trips[candidate.tripIdx];
   return {
-    dep: candidate.dep,
-    arr: candidate.arr,
-    depDayOffset: dayOffset(candidate.dep, startDate),
-    arrDayOffset: dayOffset(candidate.arr, startDate),
-    terminal: trip[3],
-    trainNo: candidate.trainNo,
-    tripIdx: candidate.tripIdx,
-    serviceDate: candidate.serviceDate,
-    boardIdx: candidate.boardIdx,
-    alightIdx: candidate.alightIdx,
-    durationMin: Math.round((candidate.arr - candidate.dep) / MINUTE),
+    dep: row.dep,
+    arr: match.arr,
+    depDayOffset: row.depDayOffset,
+    arrDayOffset: match.arrDayOffset,
+    terminal: row.terminal,
+    trainNo: row.trainNo,
+    tripIdx: row.tripIdx,
+    serviceDate: row.serviceDate,
+    boardIdx: row.boardIdx,
+    alightIdx: match.alightIdx,
+    durationMin: Math.round((match.arr - row.dep) / MINUTE),
   };
 }
 
@@ -146,11 +83,9 @@ export function searchJourneys(
   if (from === to) {
     return { earlier: [], later: [] };
   }
-  const startDate = melbourneParts(start).date;
-  const { earlier, later } = searchWindow(timetable, start, options, (serviceDate) =>
-    collect(timetable, stationTrips, from, to, serviceDate),
-  );
-  const toJourneys = (candidates: Candidate[]) =>
-    candidates.map((candidate) => toJourney(timetable, startDate, candidate));
-  return { earlier: toJourneys(earlier), later: toJourneys(later) };
+  const { earlier, later } = searchBoard(timetable, stationTrips, from, to, start, options, true);
+  return {
+    earlier: earlier.map((row) => toJourney(row)),
+    later: later.map((row) => toJourney(row)),
+  };
 }
