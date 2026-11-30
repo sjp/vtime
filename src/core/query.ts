@@ -2,7 +2,7 @@
 // `?from=SSS&to=LRA&at=2026-11-30T18:00&view=board&trip=20261130.8807`, where every
 // parameter is optional.
 
-import { formatLocalDateTime, parseLocalDateTime } from "./time.ts";
+import { addDays, formatLocalDateTime, parseLocalDateTime } from "./time.ts";
 
 export type View = "trains" | "board";
 
@@ -10,7 +10,7 @@ export type View = "trains" | "board";
  * One train on one day: its YYYYMMDD service date and its train number, written
  * "20261130.8807". Train numbers repeat across days, but never within a service day.
  */
-interface TripRef {
+export interface TripRef {
   date: string;
   trainNo: string;
 }
@@ -61,7 +61,8 @@ export function parseQuery(search: string): Query {
   if (view === "trains" || view === "board") {
     query.view = view;
   }
-  if (trip !== null) {
+  // A date that doesn't exist, such as 20261131, doesn't survive a round trip.
+  if (trip !== null && addDays(trip[1], 0) === trip[1]) {
     query.trip = { date: trip[1], trainNo: trip[2] };
   }
   return query;

@@ -39,6 +39,7 @@ describe("parseQuery", () => {
     expect(parseQuery("?trip=8807")).toEqual({});
     expect(parseQuery("?trip=2026-11-30.8807")).toEqual({});
     expect(parseQuery("?trip=20261130.")).toEqual({});
+    expect(parseQuery("?trip=20261131.8807")).toEqual({});
     expect(parseQuery("?trip=20261130.88%2007")).toEqual({});
   });
 
