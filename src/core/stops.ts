@@ -39,7 +39,7 @@ interface StoppingPattern {
 
 interface PatternOptions {
   /** Index into the trip's stops where you leave, if there is one. */
-  alightIdx?: number;
+  alightIdx?: number | undefined;
   /**
    * The YYYYMMDD date that day offsets count from: the date the user searched, so a stop
    * after midnight shows as "+1". Defaults to the trip's service date.

@@ -77,5 +77,5 @@ test("moves focus to the first train when there are no more earlier trains", asy
   await earlier.focus();
   await page.keyboard.press("Enter");
   await expect(earlier).toHaveCount(0);
-  await expect(rows(page).first()).toBeFocused();
+  await expect(rows(page).first().getByRole("button")).toBeFocused();
 });

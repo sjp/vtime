@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { formatClock, formatCountdown } from "../core/time.ts";
+import { openTrip } from "./useTripParam.ts";
 
 /** Further off than this, a departure shows only its time, as a countdown means little. */
 const COUNTDOWN_LIMIT_MS = 3 * 60 * 60_000;
@@ -32,9 +33,12 @@ export function DayMark({ days }: { days: number }) {
  * them and `detail` and the train number below. `mark`, if given, goes before the time.
  * With `showCountdown` off, as when looking at another day, the countdown is left out,
  * and a train that has left isn't marked departed. A `dimmed` row is one to pass over.
+ * The row is a button that opens the train's stops; `serviceDate` is the YYYYMMDD
+ * service day it runs on, which with its number names the train.
  */
 export function DepartureRow({
   dep,
+  serviceDate,
   terminal,
   trainNo,
   now,
@@ -44,6 +48,7 @@ export function DepartureRow({
   children,
 }: {
   dep: number;
+  serviceDate: string;
   terminal: string;
   trainNo: string;
   now: number;
@@ -65,13 +70,20 @@ export function DepartureRow({
     classes.push("dimmed");
   }
   return (
-    <div class={classes.join(" ")}>
+    <button
+      type="button"
+      class={classes.join(" ")}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        openTrip({ date: serviceDate, trainNo }, event.currentTarget);
+      }}
+    >
       {mark !== undefined && <span class="journey-mark">{mark}</span>}
       <span class="journey-time">{formatClock(dep)}</span>
       <span class="journey-terminal">{terminal}</span>
       {until !== undefined && <span class="journey-countdown">{until}</span>}
       <span class="journey-detail">{children}</span>
       <span class="journey-train">#{trainNo}</span>
-    </div>
+    </button>
   );
 }

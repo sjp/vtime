@@ -145,6 +145,7 @@ export function BoardDeparture({
   const { match } = row;
   const common = {
     dep: row.dep,
+    serviceDate: row.serviceDate,
     terminal: row.terminal,
     trainNo: row.trainNo,
     now: current,

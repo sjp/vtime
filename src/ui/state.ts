@@ -1,9 +1,12 @@
-// The app's state as signals: the search (stations, time and view), the clock, recent
-// pairs and any notice. startState() connects it to the page: it reads the address and
-// storage, keeps the address in step so the search can be shared, and remembers searches.
+// The app's state as signals: the search (stations, time and view), the train whose stops
+// are open, the clock, recent pairs and any notice. startState() connects it to the page:
+// it reads the address and storage, keeps the address in step so the search can be
+// shared, and remembers searches.
 
 import { batch, effect, signal, type ReadonlySignal } from "@preact/signals";
-import { formatQuery, parseQuery, type View } from "../core/query.ts";
+import { formatQuery, parseQuery, type TripRef, type View } from "../core/query.ts";
+import { findTrip } from "../core/stops.ts";
+import { formatDay } from "../core/time.ts";
 import { timetableState } from "./data/timetable.ts";
 import {
   readLast,
@@ -27,6 +30,8 @@ export const to = signal<string | undefined>(undefined);
 /** The instant to search from, or undefined for "now". */
 export const at = signal<number | undefined>(undefined);
 export const view = signal<View>("trains");
+/** The train whose stops are open, or undefined when none is. */
+export const trip = signal<TripRef | undefined>(undefined);
 /**
  * The current time, ticking every 15 seconds and whenever the page becomes visible again,
  * so countdowns are right as soon as a phone wakes. Tests set it directly.
@@ -96,6 +101,7 @@ function applyAddress(): void {
     at.value = query.at;
     // The Trains view isn't written in the address, so no view means Trains.
     view.value = query.view ?? "trains";
+    trip.value = query.trip;
   });
 }
 
@@ -107,6 +113,7 @@ function syncAddress(): () => void {
       to: to.value,
       at: at.value,
       view: view.value,
+      trip: trip.value,
     });
     const quietChange = quietPair === pairKey(from.value, to.value);
     quietPair = undefined;
@@ -158,6 +165,26 @@ function checkAndRemember(): () => void {
   });
 }
 
+/**
+ * Once the timetable is ready, closes a train from the address that isn't in it, as when
+ * a shared link is for a day the timetable no longer covers, and says so.
+ */
+function checkTrip(): () => void {
+  return effect(() => {
+    const state = timetableState.value;
+    const ref = trip.value;
+    if (state.status !== "ready" || ref === undefined) {
+      return;
+    }
+    if (findTrip(state.timetable, ref.date, ref.trainNo) === undefined) {
+      batch(() => {
+        trip.value = undefined;
+        noticeText.value = `Train ${ref.trainNo} isn't in the timetable for ${formatDay(ref.date)}`;
+      });
+    }
+  });
+}
+
 function rememberView(): () => void {
   let first = true;
   return effect(() => {
@@ -201,11 +228,12 @@ export function startState(): () => void {
     to.value = hasPair ? query.to : stored.to;
     at.value = query.at;
     view.value = query.view ?? readView() ?? "trains";
+    trip.value = query.trip;
     now.value = Date.now();
     recentPairs.value = readRecents();
     noticeText.value = undefined;
   });
-  const stops = [syncAddress(), checkAndRemember(), rememberView(), startClock()];
+  const stops = [syncAddress(), checkAndRemember(), checkTrip(), rememberView(), startClock()];
   addEventListener("popstate", applyAddress);
   return () => {
     removeEventListener("popstate", applyAddress);

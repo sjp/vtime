@@ -161,7 +161,7 @@ describe("with both stations chosen", () => {
     earlier.focus();
     fireEvent.click(earlier);
     expect(screen.queryByRole("button", { name: "Earlier trains" })).toBeNull();
-    expect(document.activeElement).toBe(rows()[0]);
+    expect(document.activeElement).toBe(within(rows()[0]).getByRole("button"));
   });
 
   test("adds the pair to the recent searches once it has trains", async () => {

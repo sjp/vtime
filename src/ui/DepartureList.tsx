@@ -51,7 +51,7 @@ export function DepartureList<T extends Listed>({
     }
     const items = container.current?.querySelectorAll<HTMLElement>(".journeys > li");
     const item = end === "earlier" ? items?.[0] : items?.[items.length - 1];
-    (item?.querySelector<HTMLElement>("button") ?? item)?.focus();
+    item?.querySelector<HTMLElement>("button")?.focus();
   });
 
   const count = list.items.length;
@@ -80,10 +80,7 @@ export function DepartureList<T extends Listed>({
           )}
           <ul class="journeys">
             {day.items.map((item) => (
-              // Focusable from script only, to take focus when a button beside it goes.
-              <li key={`${item.serviceDate}.${String(item.tripIdx)}`} tabIndex={-1}>
-                {renderRow(item)}
-              </li>
+              <li key={`${item.serviceDate}.${String(item.tripIdx)}`}>{renderRow(item)}</li>
             ))}
           </ul>
         </div>

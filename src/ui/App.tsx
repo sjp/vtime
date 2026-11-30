@@ -6,6 +6,7 @@ import { LoadError, LoadingSkeleton } from "./LoadStatus.tsx";
 import { Recents } from "./Recents.tsx";
 import { SearchForm } from "./SearchForm.tsx";
 import { dismissNotice, from, notice, to, view } from "./state.ts";
+import { StopsDialog } from "./StopsDialog.tsx";
 import { TrainsView } from "./TrainsView.tsx";
 import { ViewTabs } from "./ViewTabs.tsx";
 
@@ -61,6 +62,7 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
           <BoardView timetable={timetable} index={index} />
         )}
       </ViewTabs>
+      <StopsDialog timetable={timetable} index={index} />
     </>
   );
 }

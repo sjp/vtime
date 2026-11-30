@@ -28,6 +28,7 @@ export function JourneyRow({
   return (
     <DepartureRow
       dep={journey.dep}
+      serviceDate={journey.serviceDate}
       terminal={journey.terminal}
       trainNo={journey.trainNo}
       now={now}
