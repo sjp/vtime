@@ -127,6 +127,67 @@ describe("unknown stations", () => {
     expect(to.value).toBeUndefined();
     expect(notice.value).toBe("Unknown stations 'XYZ' and 'ABC'");
   });
+
+  test("in the stored pair are dropped without a notice", () => {
+    writeLast({ from: "XYZ", to: "LRA" });
+    const entries = history.length;
+    start();
+    expect(from.value).toBeUndefined();
+    expect(to.value).toBe("LRA");
+    expect(notice.value).toBeUndefined();
+    expect(location.search).toBe("?to=LRA");
+    expect(history.length).toBe(entries);
+  });
+
+  test("in the stored pair are dropped without a notice once the timetable loads", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<() => Promise<Response>>(() => new Promise(() => {})),
+    );
+    void loadTimetable();
+    writeLast({ from: "XYZ", to: "ABC" });
+    start();
+    expect(from.value).toBe("XYZ");
+    await loadFixture();
+    expect(from.value).toBeUndefined();
+    expect(to.value).toBeUndefined();
+    expect(notice.value).toBeUndefined();
+  });
+
+  test("from the address after a stored pair still get a notice on Back", () => {
+    writeLast({ from: "SSS", to: "LRA" });
+    start();
+    goBackTo("?from=XYZ&to=LRA");
+    expect(from.value).toBeUndefined();
+    expect(notice.value).toBe("Unknown station 'XYZ'");
+  });
+});
+
+describe("the same station as From and To", () => {
+  test("from the address keeps From and drops To", () => {
+    const entries = history.length;
+    start("?from=SSS&to=SSS");
+    expect(from.value).toBe("SSS");
+    expect(to.value).toBeUndefined();
+    expect(notice.value).toBeUndefined();
+    expect(location.search).toBe("?from=SSS");
+    expect(history.length).toBe(entries);
+  });
+
+  test("from storage keeps From and drops To", () => {
+    writeLast({ from: "SSS", to: "SSS" });
+    start();
+    expect(from.value).toBe("SSS");
+    expect(to.value).toBeUndefined();
+    expect(location.search).toBe("?from=SSS");
+  });
+
+  test("after going back to such an address keeps From and drops To", () => {
+    start("?from=SSS&to=LRA");
+    goBackTo("?from=LRA&to=LRA");
+    expect(from.value).toBe("LRA");
+    expect(to.value).toBeUndefined();
+  });
 });
 
 describe("the address", () => {

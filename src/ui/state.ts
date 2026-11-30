@@ -60,6 +60,13 @@ export const notice: ReadonlySignal<string | undefined> = noticeText;
  */
 let quietPair: string | undefined;
 
+/**
+ * Whether the pair was restored from storage rather than read from the address. A stored
+ * code the timetable no longer has is dropped without a notice, since the user never typed
+ * it and a notice would read like a broken link.
+ */
+let pairFromStorage = false;
+
 function pairKey(fromCode: string | undefined, toCode: string | undefined): string {
   return `${fromCode ?? ""}>${toCode ?? ""}`;
 }
@@ -128,6 +135,7 @@ export function closeTrip(): void {
 /** Applies the search in the address, the way it reads on startup and on Back. */
 function applyAddress(): void {
   const query = parseQuery(location.search);
+  pairFromStorage = false;
   quietly(() => {
     from.value = query.from;
     to.value = query.to;
@@ -178,16 +186,25 @@ function unknownStationsNotice(codes: string[]): string {
 }
 
 /**
- * Once the timetable is ready, drops station codes it doesn't have (saying so), then
- * remembers the stations.
+ * Drops To when it's the same station as From, since a journey can't start where it ends.
+ * Once the timetable is ready, drops station codes it doesn't have, saying so when they came
+ * from the address, then remembers the stations.
  */
 function checkAndRemember(): () => void {
   return effect(() => {
     const state = timetableState.value;
     const pair = { from: from.value, to: to.value };
+    if (pair.from !== undefined && pair.from === pair.to) {
+      quietly(() => {
+        to.value = undefined;
+      });
+      return;
+    }
     if (state.status !== "ready") {
       return;
     }
+    const fromStorage = pairFromStorage;
+    pairFromStorage = false;
     const { stationByCode } = state.index;
     const unknown = [pair.from, pair.to].filter(
       (code): code is string => code !== undefined && !stationByCode.has(code),
@@ -196,7 +213,9 @@ function checkAndRemember(): () => void {
       quietly(() => {
         from.value = unknown.includes(pair.from ?? "") ? undefined : pair.from;
         to.value = unknown.includes(pair.to ?? "") ? undefined : pair.to;
-        noticeText.value = unknownStationsNotice([...new Set(unknown)]);
+        if (!fromStorage) {
+          noticeText.value = unknownStationsNotice([...new Set(unknown)]);
+        }
       });
       return;
     }
@@ -276,6 +295,7 @@ export function startState(): () => void {
   const query = parseQuery(location.search);
   const hasPair = query.from !== undefined || query.to !== undefined;
   const stored = hasPair ? {} : readLast();
+  pairFromStorage = !hasPair;
   quietly(() => {
     from.value = hasPair ? query.from : stored.from;
     to.value = hasPair ? query.to : stored.to;
