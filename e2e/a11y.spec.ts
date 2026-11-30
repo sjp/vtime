@@ -61,6 +61,19 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectAccessible(page);
     });
 
+    test("the offer of a faraway nearest station has no accessibility violations", async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["geolocation"]);
+      // Out in Port Phillip Bay, about 30 km from the nearest station.
+      await context.setGeolocation({ latitude: -38.15, longitude: 144.75 });
+      await page.goto("./?to=SSS");
+      await page.getByRole("button", { name: "Nearest station" }).click();
+      await expect(page.getByRole("button", { name: "Use Little River" })).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test("the loading state has no accessibility violations", async ({ page }) => {
       await page.route("**/timetable.json", () => {
         // Never answers, so the app stays loading.
