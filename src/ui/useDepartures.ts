@@ -21,6 +21,8 @@ export interface Departures<T> {
   date: string;
   /** Departures before the search's start, then those at or after it, in departure order. */
   items: T[];
+  /** How many departures before and after the start were asked for to list these. */
+  counts: SearchOptions;
   /** Whether a search for more departures before or after these could find any. */
   moreEarlier: boolean;
   moreLater: boolean;
@@ -81,6 +83,7 @@ export function useDepartures<T extends { dep: number }>(
   return {
     date: melbourneParts(search.start).date,
     items: [...search.earlier, ...search.later],
+    counts,
     moreEarlier: search.earlier.length >= counts.before,
     moreLater: search.later.length >= counts.after,
     showEarlier: () => {

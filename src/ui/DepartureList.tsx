@@ -40,17 +40,28 @@ export function DepartureList<T extends Listed>({
   const container = useRef<HTMLDivElement>(null);
   // Which end of the list was just extended, so that if its button goes, as it does
   // when there are no more trains that way, focus moves to the train at that end rather
-  // than back to the page.
-  const extended = useRef<"earlier" | "later" | undefined>(undefined);
-  const { moreEarlier, moreLater } = list;
+  // than back to the page. The request keeps how many departures that end asked for
+  // before it, because an effect from a render before the click can still be pending
+  // when the click happens (after a clock tick, say), and runs first: that render's list
+  // still has the old count, so it must leave the request for the render that answers it
+  // rather than clear it.
+  const extended = useRef<{ end: "earlier" | "later"; before: number } | undefined>(undefined);
+  const { counts, moreEarlier, moreLater } = list;
   useEffect(() => {
-    const end = extended.current;
+    const request = extended.current;
+    if (request === undefined) {
+      return;
+    }
+    const earlier = request.end === "earlier";
+    if ((earlier ? counts.before : counts.after) === request.before) {
+      return;
+    }
     extended.current = undefined;
-    if (end === undefined || (end === "earlier" ? moreEarlier : moreLater)) {
+    if (earlier ? moreEarlier : moreLater) {
       return;
     }
     const items = container.current?.querySelectorAll<HTMLElement>(".journeys > li");
-    const item = end === "earlier" ? items?.[0] : items?.[items.length - 1];
+    const item = earlier ? items?.[0] : items?.[items.length - 1];
     item?.querySelector<HTMLElement>("button")?.focus();
   });
 
@@ -65,7 +76,7 @@ export function DepartureList<T extends Listed>({
           type="button"
           class="more"
           onClick={() => {
-            extended.current = "earlier";
+            extended.current = { end: "earlier", before: counts.before };
             list.showEarlier();
           }}
         >
@@ -90,7 +101,7 @@ export function DepartureList<T extends Listed>({
           type="button"
           class="more"
           onClick={() => {
-            extended.current = "later";
+            extended.current = { end: "later", before: counts.after };
             list.showLater();
           }}
         >
