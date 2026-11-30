@@ -99,7 +99,7 @@ function localImports(entry: string): Set<string> {
     found.add(path);
     const source = readFileSync(join(ROOT, path), "utf8");
     for (const match of source.matchAll(/\bfrom\s+"(\.{1,2}\/[^"]+)"/g)) {
-      pending.push(relative(ROOT, join(ROOT, dirname(path), match[1])));
+      pending.push(relative(ROOT, join(ROOT, dirname(path), match[1] ?? "")));
     }
   }
   return found;
@@ -117,6 +117,6 @@ await test("the Timetable workflow runs on pushes to main that change a build in
   const push = /^ {2}push:\n((?: {4}.*\n)+)/m.exec(workflow)?.[1] ?? "";
   assert.match(push, /^ {4}branches: \[main\]$/m);
   const paths = /^ {4}paths:\n((?: {6}- .*\n)+)/m.exec(push)?.[1] ?? "";
-  const listed = [...paths.matchAll(/^ {6}- (\S+)$/gm)].map((match) => match[1]);
+  const listed = [...paths.matchAll(/^ {6}- (\S+)$/gm)].map((match) => match[1] ?? "");
   assert.deepEqual(listed.toSorted(), [...BUILD_INPUTS].toSorted());
 });

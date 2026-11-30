@@ -189,16 +189,16 @@ function canaryProblems(
   window: string,
 ): string[] {
   let departs = false;
-  const served = [false, false];
+  const served: [boolean, boolean] = [false, false];
   for (const [serviceId, , direction, , , stops] of timetable.trips) {
     if (!running.has(serviceId)) {
       continue;
     }
     const i = stops.findIndex((stop) => stop[0] === station);
-    if (i === -1) {
+    const stop = stops[i];
+    if (stop === undefined) {
       continue;
     }
-    const stop = stops[i];
     const boards = (stop[3] & NO_PICKUP) === 0 && i < stops.length - 1;
     const alights = (stop[3] & NO_DROPOFF) === 0 && i > 0;
     departs ||= boards;
@@ -209,7 +209,7 @@ function canaryProblems(
     problems.push(`Station ${code} has no departures in ${window}`);
   }
   for (const [direction, name] of DIRECTIONS.entries()) {
-    if (departs && !served[direction]) {
+    if (departs && served[direction] === false) {
       problems.push(`Station ${code} has no trains ${name} in ${window}`);
     }
   }

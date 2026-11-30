@@ -45,7 +45,7 @@ function parseRows(text: string): string[][] {
     started = false;
   };
   while (i < text.length) {
-    const char = text[i];
+    const char = text.charAt(i);
     if (char === '"' && field === "") {
       started = true;
       const close = readQuoted(text, i + 1);

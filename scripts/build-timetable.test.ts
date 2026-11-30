@@ -20,6 +20,13 @@ const syntheticFiles = await readLocalFeed(SYNTHETIC);
 const real = buildTimetable(realFiles, INFO);
 const synthetic = buildTimetable(syntheticFiles, INFO);
 
+/** The first two items of a list that must have at least two. */
+function firstTwo<T>(list: readonly T[]): [T, T] {
+  const [first, second] = list;
+  assert.ok(first !== undefined && second !== undefined, "expected at least two items");
+  return [first, second];
+}
+
 function stationIndex(timetable: Timetable, code: string): number {
   const index = timetable.stations.findIndex((station) => station.code === code);
   assert.notEqual(index, -1, `station ${code}`);
@@ -270,7 +277,7 @@ await test("sanity checks fail on a missing canary station or one with no depart
 
 await test("sanity checks fail on duplicate station codes and invalid output", () => {
   const copy = structuredClone(real);
-  const [first, second] = copy.stations;
+  const [first, second] = firstTwo(copy.stations);
   second.code = first.code;
   const problems = sanityCheck(copy, { ...LIMITS, canaries: [] });
   assert.equal(problems[0], `Station code ${first.code} is used by more than one station`);
@@ -289,7 +296,8 @@ await test("sanity checks fail on duplicate station codes and invalid output", (
 
 await test("sanity checks fail on a train number used twice on one day", () => {
   const copy = structuredClone(real);
-  const [first, second] = copy.trips.filter((trip) => trip[0] === real.trips[0][0]);
+  const serviceId = real.trips[0]?.[0];
+  const [first, second] = firstTwo(copy.trips.filter((trip) => trip[0] === serviceId));
   second[4] = first[4];
   assert.deepEqual(
     sanityCheck(copy, { ...LIMITS, canaries: [] }).filter((problem) =>
@@ -359,7 +367,7 @@ await test("sanity checks fail on a blank station location or one outside Victor
   );
 
   const copy = structuredClone(real);
-  const [first, second] = copy.stations;
+  const [first, second] = firstTwo(copy.stations);
   first.lat = 0;
   first.lon = 0;
   // Albury, in New South Wales, is inside the box.
@@ -372,8 +380,9 @@ await test("sanity checks fail on a blank station location or one outside Victor
 
 await test("sanity checks fail on a train number that doesn't fit in a link", () => {
   const copy = structuredClone(real);
-  copy.trips[0][4] = "88 07";
-  copy.trips[1][4] = "88 07";
+  for (const trip of firstTwo(copy.trips)) {
+    trip[4] = "88 07";
+  }
   assert.deepEqual(
     sanityCheck(copy, LIMITS).filter((problem) => problem.startsWith("Train number")),
     ["Train number \"88 07\" isn't only letters and digits, so links to its trips wouldn't work"],
@@ -382,7 +391,7 @@ await test("sanity checks fail on a train number that doesn't fit in a link", ()
 
 await test("sanity checks fail on a trip with fewer than 2 stops", () => {
   const copy = structuredClone(real);
-  copy.trips[0][5].splice(1);
+  copy.trips[0]?.[5].splice(1);
   assert.deepEqual(sanityCheck(copy, LIMITS), [
     "Invalid timetable at trips[0][5]: expected at least 2 stops",
   ]);

@@ -317,8 +317,13 @@ function textShapes(
     const parts: Primitive[] = [];
     for (const stroke of strokes) {
       for (let i = 0; i < Math.max(1, stroke.length - 1); i++) {
-        const [ax, ay] = stroke[i];
-        const [bx, by] = stroke[Math.min(i + 1, stroke.length - 1)];
+        const a = stroke[i];
+        const b = stroke[Math.min(i + 1, stroke.length - 1)];
+        if (a === undefined || b === undefined) {
+          continue;
+        }
+        const [ax, ay] = a;
+        const [bx, by] = b;
         parts.push({
           kind: "capsule",
           x1: pen + ax * size,
@@ -380,6 +385,12 @@ function rgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** Mixes `value` into the image's channel at `i` by `alpha`, from 0 to 1. */
+function blend(pixels: Float64Array, i: number, value: number, alpha: number): void {
+  const old = pixels[i] ?? 0;
+  pixels[i] = old + (value - old) * alpha;
+}
+
 /** Draws the shapes in order onto an opaque RGB image, anti-aliased by distance. */
 function rasterise(width: number, height: number, shapes: Shape[]): Float64Array {
   const pixels = new Float64Array(width * height * 3);
@@ -399,9 +410,9 @@ function rasterise(width: number, height: number, shapes: Shape[]): Float64Array
         const alpha = Math.min(1, Math.max(0, 0.5 - d));
         if (alpha > 0) {
           const i = (y * width + x) * 3;
-          pixels[i] = pixels[i] + (r - pixels[i]) * alpha;
-          pixels[i + 1] = pixels[i + 1] + (g - pixels[i + 1]) * alpha;
-          pixels[i + 2] = pixels[i + 2] + (b - pixels[i + 2]) * alpha;
+          blend(pixels, i, r, alpha);
+          blend(pixels, i + 1, g, alpha);
+          blend(pixels, i + 2, b, alpha);
         }
       }
     }
@@ -416,7 +427,7 @@ function png(width: number, height: number, pixels: Float64Array): Buffer {
     const row = y * (width * 3 + 1);
     raw[row] = 0; // No filter.
     for (let i = 0; i < width * 3; i++) {
-      raw[row + 1 + i] = Math.round(pixels[y * width * 3 + i]);
+      raw[row + 1 + i] = Math.round(pixels[y * width * 3 + i] ?? 0);
     }
   }
   const chunk = (type: string, data: Buffer) => {
@@ -456,7 +467,7 @@ function svg(shapes: Shape[]): string {
     throw new Error("The icon has no capsules to write as SVG");
   };
   const lines = shapes.map(({ color, parts }) =>
-    parts.length === 1
+    parts.length === 1 && parts[0] !== undefined
       ? `  ${element(parts[0], ` fill="${color}"`)}`
       : [`  <g fill="${color}">`, ...parts.map((p) => `    ${element(p, "")}`), "  </g>"].join(
           "\n",
@@ -480,6 +491,9 @@ function appIcon(size: number): Buffer {
   const scale = (size / 32) * 0.92;
   const offset = (size - 32 * scale) / 2;
   const [background, ...clock] = iconShapes("square");
+  if (background === undefined) {
+    throw new Error("The icon has no background to draw");
+  }
   const shapes = [...place([background], size / 32, 0, 0), ...place(clock, scale, offset, offset)];
   return png(size, size, rasterise(size, size, shapes));
 }

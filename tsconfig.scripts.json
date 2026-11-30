@@ -17,6 +17,7 @@
 
     /* Linting */
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
@@ -29,5 +30,6 @@
     "allowUnusedLabels": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["scripts"]
+  "include": ["scripts"],
+  "references": [{ "path": "./tsconfig.core.json" }]
 }

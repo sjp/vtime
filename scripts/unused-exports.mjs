@@ -118,13 +118,16 @@ function parseNamedClause(clause) {
 }
 
 /**
- * A capture group that may not have participated in the match.
+ * A capture group that always takes part in a match of its pattern.
  * @param {RegExpMatchArray} match
  * @param {number} index
- * @returns {string | undefined}
  */
-function optionalGroup(match, index) {
-  return match[index];
+function group(match, index) {
+  const text = match[index];
+  if (text === undefined) {
+    throw new Error(`Capture group ${String(index)} of ${match[0]} didn't match`);
+  }
+  return text;
 }
 
 const files = listSourceFiles(SRC);
@@ -167,7 +170,7 @@ for (const file of [...files, ...consumerFiles]) {
   for (const match of source.matchAll(
     /\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:const|let|var|function\*?|class|type|interface|enum|namespace)\s+([A-Za-z_$][\w$]*)/g,
   )) {
-    names.add(match[1]);
+    names.add(group(match, 1));
   }
   if (/\bexport\s+default\b/.test(source)) {
     names.add("default");
@@ -177,9 +180,9 @@ for (const file of [...files, ...consumerFiles]) {
   for (const match of source.matchAll(
     /\bexport\s+(?:type\s+)?\{([^}]*)\}(?:\s*from\s*["']([^"']+)["'])?/g,
   )) {
-    const specifier = optionalGroup(match, 2);
+    const specifier = match[2];
     const target = specifier === undefined ? undefined : resolveSpecifier(file, specifier);
-    for (const [local, name] of parseNamedClause(match[1])) {
+    for (const [local, name] of parseNamedClause(group(match, 1))) {
       names.add(name);
       if (target !== undefined) {
         markUsed(target, local);
@@ -191,7 +194,7 @@ for (const file of [...files, ...consumerFiles]) {
   for (const match of source.matchAll(
     /\bexport\s+\*(?:\s+as\s+[\w$]+)?\s+from\s*["']([^"']+)["']/g,
   )) {
-    const target = resolveSpecifier(file, match[1]);
+    const target = resolveSpecifier(file, group(match, 1));
     if (target !== undefined) {
       fullyUsed.add(target);
     }
@@ -201,17 +204,17 @@ for (const file of [...files, ...consumerFiles]) {
   for (const match of source.matchAll(
     /\bimport\s+(?:type\s+)?([^"';]*?)\s*from\s*["']([^"']+)["']/g,
   )) {
-    const target = resolveSpecifier(file, match[2]);
+    const target = resolveSpecifier(file, group(match, 2));
     if (target === undefined) {
       continue;
     }
-    const clause = match[1];
+    const clause = group(match, 1);
     if (/\*\s+as\s+/.test(clause)) {
       fullyUsed.add(target);
     }
     const braces = /\{([^}]*)\}/.exec(clause);
     if (braces !== null) {
-      for (const [name] of parseNamedClause(braces[1])) {
+      for (const [name] of parseNamedClause(group(braces, 1))) {
         markUsed(target, name);
       }
     }
@@ -224,7 +227,7 @@ for (const file of [...files, ...consumerFiles]) {
   for (const match of source.matchAll(
     /\bimport\(\s*["']([^"']+)["']\s*\)|\bnew\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url/g,
   )) {
-    const target = resolveSpecifier(file, optionalGroup(match, 1) ?? match[2]);
+    const target = resolveSpecifier(file, match[1] ?? group(match, 2));
     if (target !== undefined) {
       fullyUsed.add(target);
     }

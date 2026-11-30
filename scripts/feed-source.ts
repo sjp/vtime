@@ -299,7 +299,7 @@ export function readFeedZip(data: Uint8Array): Map<string, string> {
     );
   }
   const outer = unzipLimited(data, (name) => name === VLINE_TRAIN_FEED);
-  return unzipFeed(Object.hasOwn(outer, VLINE_TRAIN_FEED) ? outer[VLINE_TRAIN_FEED] : data);
+  return unzipFeed(outer[VLINE_TRAIN_FEED] ?? data);
 }
 
 /** The feed's files from an extracted folder or a zip file. */
