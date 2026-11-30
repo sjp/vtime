@@ -14,6 +14,11 @@ import { linkPreview } from "./config/linkPreview.ts";
  * object, which the policy doesn't restrict. Trusted Types block HTML and script strings
  * from reaching the DOM, and `trusted-types 'none'` forbids creating any policy, since
  * the app never needs to turn a string into HTML or a script address.
+ *
+ * Without frame-ancestors or an X-Frame-Options header, framing can't be blocked on
+ * Pages, so any site can show the app in a frame. The only sensitive feature is finding
+ * the nearest station, so when framed the app hides it and links to itself in a tab of
+ * its own instead.
  */
 const CSP = [
   "default-src 'self'",
