@@ -31,6 +31,8 @@ at Lara, while every Waurn Ponds train stops at both.
   planned works with replacement coaches.
 - The search lives in the address, so it can be bookmarked or shared, and the app
   reopens on your last pair of stations.
+- After one visit it works offline, for when the train is out of signal. It then says
+  it's showing the timetable saved on an earlier visit, and on which day.
 
 It has no live data: no platforms, delays or cancellations. Check
 [vline.com.au](https://www.vline.com.au/) before you travel.
@@ -47,6 +49,18 @@ GTFS Schedule feed ──► Timetable workflow ──► timetable-data release
 There's no server. A scheduled workflow turns the public GTFS Schedule feed into one
 compact `timetable.json` of V/Line trains, the site downloads it once, and every search
 runs in the browser.
+
+A small hand-written service worker (`src/worker/serviceWorker.ts`, served as `sw.js`)
+keeps the app working offline. When it installs, it saves the page, the build's files (the
+list is filled in at build time by `config/serviceWorker.ts`) and the timetable, and from
+then on serves the page and files from that copy. It serves the timetable
+stale-while-revalidate: the saved copy at once, while it fetches a fresh one for next time;
+if that fetch fails, the app says it's offline and when its copy was saved. A deploy brings
+a new worker, which installs in the background; the next page load gets the new version,
+and the new worker takes over unless another tab still runs the old one. There's no "new
+version available" prompt, and a running page never changes version under it. Browser
+tests block the worker, so that their routes serve the test data, except the tests of the
+worker itself.
 
 ## Development
 
@@ -195,6 +209,8 @@ Its unit tests run under several device time zones to prove the result doesn't c
 - `src/core/` holds the pure logic (time, calendars, searches, warnings). It has no DOM
   and its tests run in Node.
 - `src/ui/` holds the Preact components and hooks, tested with a DOM.
+- `src/worker/` holds the service worker, type-checked with the worker library in place
+  of the DOM's.
 - `scripts/` holds build-time code (the timetable build, fixture tools and image
   generator), tested with `node --test`. Types shared by the build script and the app
   live in `src/core/timetable.ts`, and scripts import them from there.

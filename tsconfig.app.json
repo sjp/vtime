@@ -36,10 +36,10 @@
    * The UI, plus src/core/query.ts, which needs the DOM library for URLSearchParams. The
    * rest of src/core is its own project, seen here through its declarations, so its
    * search loops are left out of noUncheckedIndexedAccess: the timetable's indexes are
-   * all checked when it loads.
+   * all checked when it loads. The service worker in src/worker has a project of its own.
    */
   "include": ["src"],
-  "exclude": ["src/core/**/*.ts"],
+  "exclude": ["src/core/**/*.ts", "src/worker"],
   "files": ["src/core/query.ts", "src/core/query.test.ts"],
   "references": [{ "path": "./tsconfig.core.json" }]
 }

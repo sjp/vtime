@@ -109,15 +109,20 @@ test("offers to retry after a network error, and loads on retry", async () => {
   expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
 });
 
-test("opens the saved timetable when offline, saying it couldn't check for a newer one", async () => {
+test("opens the saved timetable when offline, saying when it was saved", async () => {
   history.replaceState(null, "", "/?from=SSS&to=LRA");
-  mockFetch(offline, ready);
+  // Sent at 9:00 on Monday 30 November in Melbourne.
+  const saved = () =>
+    new Response(JSON.stringify(realJson), {
+      headers: { "content-type": "application/json", date: "Sun, 29 Nov 2026 22:00:00 GMT" },
+    });
+  mockFetch(offline, saved);
   await act(() => loadTimetable());
   stop = startState();
   render(<App />);
   expect(screen.queryByRole("alert")).toBeNull();
   expect([...document.querySelectorAll(".warning")].map((banner) => banner.textContent)).toEqual([
-    "Couldn't check for a newer timetable, so this is the copy saved on this device.",
+    "Offline: showing the timetable saved on Mon 30 Nov.",
   ]);
   expect(document.querySelector(".journey")).not.toBeNull();
 });

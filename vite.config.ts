@@ -5,16 +5,20 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { devTimetableHint } from "./config/devTimetable.ts";
 import { firstEntry } from "./config/firstEntry.ts";
 import { linkPreview } from "./config/linkPreview.ts";
+import { serviceWorker } from "./config/serviceWorker.ts";
 
 /**
  * Content-Security-Policy for the built site. GitHub Pages can't send headers, so it
  * goes in a <meta> tag (which can't express frame-ancestors, report-uri or sandbox).
- * The build has no inline scripts, no workers and no data: or blob: subresources.
- * connect-src allows the app to fetch its timetable data from its own origin.
+ * The build has no inline scripts and no data: or blob: subresources. Its one worker, the
+ * service worker that keeps the app working offline, comes from its own origin, which
+ * worker-src allows by falling back to script-src. connect-src allows the app to fetch its
+ * timetable data from its own origin.
  * style-src needs no 'unsafe-inline': any inline styles are set through the DOM's style
  * object, which the policy doesn't restrict. Trusted Types block HTML and script strings
- * from reaching the DOM, and `trusted-types 'none'` forbids creating any policy, since
- * the app never needs to turn a string into HTML or a script address.
+ * from reaching the DOM. The only policy allowed is `vtime-worker`, which turns exactly
+ * one string, the service worker's address, into a script address for registering it;
+ * the app never needs to turn a string into HTML.
  *
  * Without frame-ancestors or an X-Frame-Options header, framing can't be blocked on
  * Pages, so any site can show the app in a frame. The only sensitive feature is finding
@@ -31,7 +35,7 @@ const CSP = [
   "base-uri 'self'",
   "form-action 'none'",
   "require-trusted-types-for 'script'",
-  "trusted-types 'none'",
+  "trusted-types vtime-worker",
 ].join("; ");
 
 /**
@@ -86,6 +90,8 @@ export default defineConfig({
     linkPreview(),
     // Starts downloading the timetable while the app's script is still on its way.
     firstEntry("timetable", "src/earlyTimetable.ts"),
+    // Keeps the app working offline once it has been visited.
+    serviceWorker("src/worker/serviceWorker.ts"),
     devTimetableHint(fileURLToPath(new URL("public/timetable.json", import.meta.url))),
   ],
   // Never inline assets as data: URLs, which the CSP blocks. The app and the script that

@@ -14,6 +14,12 @@ export function VlineLink() {
   );
 }
 
+/** Says the timetable is the copy saved on an earlier visit, and from when if known. */
+function offlineMessage(savedAt: number | undefined): string {
+  const when = savedAt === undefined ? "this device" : formatDay(melbourneParts(savedAt).date);
+  return `Offline: showing the timetable saved on ${when}.`;
+}
+
 function message(warning: Warning): ComponentChildren {
   if (warning.kind === "stale") {
     return `Timetable data last updated ${String(warning.days)} days ago; it may be out of date.`;
@@ -36,7 +42,7 @@ function message(warning: Warning): ComponentChildren {
  * Banners for what the timetable can't vouch for on the date being viewed, the chosen
  * one or today, worst first: a date outside the data, stale data, and a date with far
  * fewer trains than usual. Last, when the server couldn't be reached and the timetable
- * is the copy saved on an earlier visit, it says a newer one may exist. Only `active`
+ * is the copy saved on an earlier visit, it says so and when that was. Only `active`
  * shows them, for a view that is searching. The region stays in the page while empty,
  * and from before the first banner, because screen readers announce changes to a live
  * region but mostly not one inserted with its text already in it.
@@ -49,7 +55,7 @@ export function Warnings({ timetable, active }: { timetable: Timetable; active: 
   const { date } = melbourneParts(at.value ?? current);
   const warnings = warningsFor(timetable, date, current);
   const state = timetableState.value;
-  const unchecked = state.status === "ready" && state.unchecked;
+  const offline = state.status === "ready" && state.unchecked ? state : undefined;
   return (
     <div class="warnings" aria-live="polite">
       {warnings.map((warning) => (
@@ -57,9 +63,9 @@ export function Warnings({ timetable, active }: { timetable: Timetable; active: 
           {message(warning)}
         </p>
       ))}
-      {unchecked && (
-        <p key="unchecked" class="warning">
-          Couldn't check for a newer timetable, so this is the copy saved on this device.
+      {offline !== undefined && (
+        <p key="offline" class="warning">
+          {offlineMessage(offline.savedAt)}
         </p>
       )}
     </div>

@@ -20,6 +20,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${String(PORT)}/`,
     trace: "on-first-retry",
+    // The app's service worker would answer requests from its own saved copies, out of
+    // reach of the routes that serve test data. Tests of the worker allow it.
+    serviceWorkers: "block",
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },

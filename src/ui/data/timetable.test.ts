@@ -247,3 +247,46 @@ test("marks the page's request taken when there is none yet, so none starts late
   await loadTimetable();
   expect(window.vtimeTimetable).toBe("taken");
 });
+
+test("keeps when the server sent the timetable, from its Date header", async () => {
+  mockFetch(
+    () =>
+      new Response(JSON.stringify(realJson), {
+        headers: { "content-type": "application/json", date: "Sun, 29 Nov 2026 22:00:00 GMT" },
+      }),
+  );
+  await loadTimetable();
+  expect(timetableState.value).toMatchObject({
+    status: "ready",
+    savedAt: Date.UTC(2026, 10, 29, 22),
+  });
+});
+
+/** Stands in for a service worker controlling the page, which answers `checked`. */
+function controlledBy(checked: boolean): void {
+  const controller = {
+    postMessage: (message: unknown, [port]: MessagePort[]) => {
+      expect(message).toBe("timetable-checked");
+      port?.postMessage(checked);
+    },
+  };
+  vi.stubGlobal("navigator", { serviceWorker: { controller } });
+}
+
+test("says the timetable is a saved copy when the service worker couldn't check it", async () => {
+  controlledBy(false);
+  mockFetch(() => jsonResponse(realJson));
+  await loadTimetable();
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: false });
+  await vi.waitFor(() => {
+    expect(timetableState.value).toMatchObject({ status: "ready", unchecked: true });
+  });
+});
+
+test("doesn't when the service worker checked the timetable with the server", async () => {
+  controlledBy(true);
+  mockFetch(() => jsonResponse(realJson));
+  await loadTimetable();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: false });
+});

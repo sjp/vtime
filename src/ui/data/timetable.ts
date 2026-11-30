@@ -6,6 +6,7 @@ import { signal, type ReadonlySignal } from "@preact/signals";
 import type { EarlyTimetable } from "../../earlyTimetable.ts";
 import { buildIndex, type StationIndex } from "../../core/stationIndex.ts";
 import { parseTimetable, TimetableFormatError, type Timetable } from "../../core/timetable.ts";
+import { timetableChecked } from "../serviceWorker.ts";
 
 /**
  * Why the timetable didn't load: `network` when the request failed, timed out or the
@@ -22,16 +23,18 @@ type TimetableState =
       timetable: Timetable;
       index: StationIndex;
       /**
-       * True when the server couldn't be reached, so this is the copy the browser saved
-       * on an earlier visit and a newer one may exist.
+       * True when the server couldn't be reached, so this is the copy the browser or the
+       * service worker saved on an earlier visit and a newer one may exist.
        */
       unchecked: boolean;
+      /** When the server sent this copy, from its Date header, if it had one. */
+      savedAt: number | undefined;
     }
   | { status: "error"; kind: LoadErrorKind; message: string };
 
 /** One attempt's result: the request or download never completing is kept apart. */
 type Attempt =
-  | { status: "ready"; timetable: Timetable; index: StationIndex }
+  | { status: "ready"; timetable: Timetable; index: StationIndex; savedAt: number | undefined }
   | { status: "error"; kind: LoadErrorKind; message: string }
   | { status: "unreachable"; message: string };
 
@@ -113,7 +116,9 @@ async function attempt(start: StartRequest, abort: AbortSignal): Promise<Attempt
   }
   try {
     const timetable = parseTimetable(json);
-    return { status: "ready", timetable, index: buildIndex(timetable) };
+    const date = Date.parse(response.headers.get("date") ?? "");
+    const savedAt = Number.isNaN(date) ? undefined : date;
+    return { status: "ready", timetable, index: buildIndex(timetable), savedAt };
   } catch (error) {
     if (error instanceof TimetableFormatError) {
       return { status: "error", kind: "format", message: error.message };
@@ -174,7 +179,22 @@ export async function loadTimetable(): Promise<void> {
     console.error(error);
     result = { status: "error", kind: "unexpected", message: describe(error) };
   }
-  if (load === latestLoad) {
-    state.value = result;
+  if (load !== latestLoad) {
+    return;
+  }
+  state.value = result;
+  if (result.status === "ready" && !result.unchecked) {
+    // A service worker answers at once with the copy it saved, and checks with the server
+    // meanwhile, which can take a while. If that check fails, the copy is all there is, so
+    // say so then.
+    void markIfUnchecked(result);
+  }
+}
+
+/** Marks `result` unchecked if the service worker couldn't check it, unless it's been replaced. */
+async function markIfUnchecked(result: TimetableState & { status: "ready" }): Promise<void> {
+  const checked = await timetableChecked();
+  if (!checked && state.value === result) {
+    state.value = { ...result, unchecked: true };
   }
 }
