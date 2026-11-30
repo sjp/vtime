@@ -4,6 +4,7 @@
 //   node scripts/build-timetable.ts --gtfs <dir|zip> --out <file>    # build from a local feed
 //
 // Options:
+//   --meta <file>            also write a feed-meta.json summary of the build (see feed-meta.ts)
 //   --if-none-match <etag>   print "unchanged" and exit 0 if the live feed's ETag matches
 //   --min-trips <n>          fewest trips accepted (default 5000)
 //   --min-stations <n>       fewest stations accepted (default 100)
@@ -25,6 +26,7 @@ import { melbourneParts } from "../src/core/time.ts";
 import type { Feed } from "../src/core/timetable.ts";
 import { downloadFeed, findFeedUrl, headFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
 import { buildTimetable, type FeedFiles } from "./gtfs-timetable.ts";
+import { feedMeta } from "./feed-meta.ts";
 import { DEFAULT_LIMITS, sanityCheck, type Limits } from "./sanity-checks.ts";
 
 const log = (message: string) => {
@@ -47,6 +49,7 @@ function parseOptions(argv: string[]) {
     strict: true,
     options: {
       out: { type: "string" },
+      meta: { type: "string" },
       gtfs: { type: "string" },
       "if-none-match": { type: "string" },
       "min-trips": { type: "string" },
@@ -84,6 +87,7 @@ function parseOptions(argv: string[]) {
   };
   return {
     out: values.out,
+    meta: values.meta,
     gtfs: values.gtfs,
     ifNoneMatch: values["if-none-match"],
     generated,
@@ -152,6 +156,9 @@ export async function main(argv: string[]): Promise<number> {
   const raw = Buffer.byteLength(json);
   const gzipped = gzipSync(json, { level: 9 }).length;
   writeFileSync(options.out, json);
+  if (options.meta !== undefined) {
+    writeFileSync(options.meta, `${JSON.stringify(feedMeta(timetable, raw, gzipped), null, 2)}\n`);
+  }
   const summary = [
     `Wrote ${options.out}`,
     `${String(timetable.trips.length)} trips, ${String(timetable.stations.length)} stations`,
