@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import { parseLocalDateTime } from "./time.ts";
 import { parseTimetable, type Service, type Timetable, type Trip } from "./timetable.ts";
-import { medianTripsByWeekday, warningsFor } from "./warnings.ts";
+import { medianTripsByWeekday, outsideDataText, warningsFor } from "./warnings.ts";
 
 const real = parseTimetable(realJson);
 
@@ -133,5 +133,15 @@ describe("warningsFor a date with fewer trains than usual", () => {
     expect(warningsFor(timetable, "20270329", at("2027-03-09T08:00"))).toEqual([
       { kind: "after-data", validTo: "20270328" },
     ]);
+  });
+});
+
+describe("outsideDataText", () => {
+  test.each([
+    ["after the last date", "20261202", "No timetable data after Tue 1 Dec 2026."],
+    ["before the first date", "20261128", "No timetable data before Sun 29 Nov 2026."],
+    ["on a covered date", "20261201", undefined],
+  ])("%s", (_label, date, expected) => {
+    expect(outsideDataText(real, date)).toBe(expected);
   });
 });

@@ -4,7 +4,7 @@
 // with replacement coaches the train timetable doesn't show.
 
 import { isDateCovered, tripsPerDay } from "./calendar.ts";
-import { addDays, weekdayOf } from "./time.ts";
+import { addDays, formatDay, weekdayOf } from "./time.ts";
 import type { Timetable } from "./timetable.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,4 +78,20 @@ export function warningsFor(timetable: Timetable, date: string, now: number): Wa
     }
   }
   return warnings;
+}
+
+/**
+ * Why there are no trains on a YYYYMMDD date before or after the dates the timetable
+ * covers, e.g. "No timetable data after Sun 28 Feb 2027.", or undefined for a date it
+ * covers.
+ */
+export function outsideDataText(timetable: Timetable, date: string): string | undefined {
+  const withYear = (day: string) => `${formatDay(day)} ${day.slice(0, 4)}`;
+  if (date > timetable.validTo) {
+    return `No timetable data after ${withYear(timetable.validTo)}.`;
+  }
+  if (date < timetable.validFrom) {
+    return `No timetable data before ${withYear(timetable.validFrom)}.`;
+  }
+  return undefined;
 }

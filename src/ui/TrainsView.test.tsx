@@ -190,13 +190,19 @@ describe("the departure time", () => {
     expect(times()[0]).toBe("18:12");
   });
 
-  test("ignores a time outside the timetable", async () => {
+  test("ignores a time outside the timetable, and says why", async () => {
     await open("?from=SSS&to=LRA");
     fireEvent.click(screen.getByRole("button", { name: "Departing: Now" }));
-    fireEvent.input(screen.getByLabelText("Depart after"), {
-      target: { value: "2026-12-05T07:00" },
-    });
+    const field = screen.getByLabelText("Depart after");
+    fireEvent.input(field, { target: { value: "2026-12-05T07:00" } });
     expect(at.value).toBeUndefined();
+    const note = () => document.getElementById(field.getAttribute("aria-describedby") ?? "");
+    expect(note()?.textContent).toBe("No timetable data after Tue 1 Dec 2026.");
+    fireEvent.input(field, { target: { value: "2026-11-28T07:00" } });
+    expect(note()?.textContent).toBe("No timetable data before Sun 29 Nov 2026.");
+    fireEvent.input(field, { target: { value: "2026-12-01T07:00" } });
+    expect(at.value).toBeDefined();
+    expect(note()?.textContent).toBe("");
   });
 });
 

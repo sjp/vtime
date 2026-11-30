@@ -532,6 +532,17 @@ input::placeholder {
   color: var(--fg);
 }
 
+/* Why a date typed in the field isn't searched. It stays in the page while empty, so
+   screen readers announce it, but takes no room. */
+.time-note {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
+
+.time-note:empty {
+  display: none;
+}
+
 /* The trains, laid out like a departure board: the time and where the train finishes
    are the biggest text, as those are what to match against the board. */
 .trains {
