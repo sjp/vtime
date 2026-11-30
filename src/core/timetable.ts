@@ -78,6 +78,78 @@ export type Trip = [
   stops: StopTuple[],
 ];
 
+// Everything else reads and writes trips and stops through these functions, so only this
+// module knows the tuple layout. They are small enough for the JIT to inline, so the
+// search loops pay nothing for them.
+
+/** The GTFS service_id the trip runs on. */
+export function tripService(trip: Trip): string {
+  return trip[0];
+}
+
+/** The trip's route: an index into Timetable.routes. */
+export function tripRoute(trip: Trip): number {
+  return trip[1];
+}
+
+/** GTFS direction_id: 0 runs away from Melbourne, 1 towards it. */
+export function tripDirection(trip: Trip): 0 | 1 {
+  return trip[2];
+}
+
+/** Where the trip finishes, as GTFS trip_headsign. */
+export function tripHeadsign(trip: Trip): string {
+  return trip[3];
+}
+
+/** The train number, which repeats across days and services. */
+export function tripTrainNo(trip: Trip): string {
+  return trip[4];
+}
+
+/** The trip's stops, in calling order. */
+export function tripStops(trip: Trip): StopTuple[] {
+  return trip[5];
+}
+
+/** The station the train calls at: an index into Timetable.stations. */
+export function stopStation(stop: StopTuple): number {
+  return stop[0];
+}
+
+/** The arrival time, in service-day minutes. */
+export function stopArr(stop: StopTuple): number {
+  return stop[1];
+}
+
+/** The departure time, in service-day minutes. */
+export function stopDep(stop: StopTuple): number {
+  return stop[2];
+}
+
+/** The stop's NO_PICKUP and NO_DROPOFF flags. */
+export function stopFlags(stop: StopTuple): number {
+  return stop[3];
+}
+
+/** A stop from its fields. */
+export function makeStop(station: number, arr: number, dep: number, flags: number): StopTuple {
+  return [station, arr, dep, flags];
+}
+
+/** A trip from its fields. */
+export function makeTrip(fields: {
+  serviceId: string;
+  route: number;
+  direction: 0 | 1;
+  headsign: string;
+  trainNo: string;
+  stops: StopTuple[];
+}): Trip {
+  const { serviceId, route, direction, headsign, trainNo, stops } = fields;
+  return [serviceId, route, direction, headsign, trainNo, stops];
+}
+
 export interface Timetable {
   version: typeof FORMAT_VERSION;
   /** When the build ran, as a UTC ISO timestamp. */

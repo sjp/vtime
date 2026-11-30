@@ -1,10 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   FORMAT_VERSION,
+  makeStop,
+  makeTrip,
   NO_DROPOFF,
   NO_PICKUP,
   parseTimetable,
+  stopArr,
+  stopDep,
+  stopFlags,
+  stopStation,
   TimetableFormatError,
+  tripDirection,
+  tripHeadsign,
+  tripRoute,
+  tripService,
+  tripStops,
+  tripTrainNo,
   type Feed,
   type Route,
   type Service,
@@ -279,5 +291,39 @@ describe("parseTimetable", () => {
       fastest = Math.min(fastest, performance.now() - start);
     }
     expect(fastest).toBeLessThan(100);
+  });
+});
+
+describe("trip and stop accessors", () => {
+  test("read back the fields a trip and its stops were made from", () => {
+    const stop = makeStop(3, 1235, 1236, NO_PICKUP);
+    const trip = makeTrip({
+      serviceId: "T0_2",
+      route: 1,
+      direction: 1,
+      headsign: "Waurn Ponds",
+      trainNo: "8807",
+      stops: [stop, makeStop(4, 1285, 1285, 0)],
+    });
+    expect(tripService(trip)).toBe("T0_2");
+    expect(tripRoute(trip)).toBe(1);
+    expect(tripDirection(trip)).toBe(1);
+    expect(tripHeadsign(trip)).toBe("Waurn Ponds");
+    expect(tripTrainNo(trip)).toBe("8807");
+    expect(tripStops(trip)).toHaveLength(2);
+    expect(tripStops(trip)[0]).toBe(stop);
+    expect([stopStation(stop), stopArr(stop), stopDep(stop), stopFlags(stop)]).toEqual([
+      3,
+      1235,
+      1236,
+      NO_PICKUP,
+    ]);
+  });
+
+  test("read the timetable.json layout", () => {
+    const trip = minimal().trips[0];
+    expect(tripService(trip)).toBe("T0_2");
+    expect(tripTrainNo(trip)).toBe("8807");
+    expect(stopDep(tripStops(trip)[1])).toBe(1286);
   });
 });
