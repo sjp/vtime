@@ -86,6 +86,23 @@ describe("opening a train from the list", () => {
     expect(document.activeElement).toBe(row);
   });
 
+  test("closes on Back, staying on the same search and returning focus to its row", async () => {
+    await open("?from=SSS&to=LRA&at=2026-11-30T20:30");
+    const row = within(screen.getAllByRole("listitem")[0]).getByRole("button");
+    fireEvent.click(row);
+    expect(dialog()).toBeTruthy();
+    await act(async () => {
+      const popped = new Promise((resolve) => {
+        addEventListener("popstate", resolve, { once: true });
+      });
+      history.back();
+      await popped;
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(location.search).toBe("?from=SSS&to=LRA&at=2026-11-30T20:30");
+    expect(document.activeElement).toBe(row);
+  });
+
   test("opens from the board too", async () => {
     await open("?from=SSS&view=board&at=2026-11-30T20:30");
     fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button"));

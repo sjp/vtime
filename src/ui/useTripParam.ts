@@ -5,25 +5,37 @@ import { useMemo } from "preact/hooks";
 import type { TripRef } from "../core/query.ts";
 import { findTrip } from "../core/stops.ts";
 import type { Timetable } from "../core/timetable.ts";
-import { trip } from "./state.ts";
+import { closeTrip, trip } from "./state.ts";
 
-/** The control that opened the train's stops, which takes focus back when they close. */
-let opener: HTMLElement | undefined;
+/**
+ * The control that last opened a train's stops, and which train, so focus can go back to
+ * it when they close. It's kept after they close, as Forward can reopen the same train.
+ */
+let opener: { ref: TripRef; element: HTMLElement } | undefined;
 
 /** Opens the stops of a train, from the control `from` if a control opened them. */
 export function openTrip(ref: TripRef, from?: HTMLElement): void {
-  opener = from;
+  opener = from === undefined ? undefined : { ref, element: from };
   trip.value = ref;
 }
 
 /**
- * The train whose stops are open, as its index into Timetable.trips and its service date,
- * with a function that closes them and returns focus to whatever opened them. Undefined
- * when none is open, or when the timetable has no such train.
+ * The control that opened the stops of the train `ref`, if it's still on the page.
+ */
+export function openerOf(ref: TripRef): HTMLElement | undefined {
+  const found = opener;
+  const same = found?.ref.date === ref.date && found.ref.trainNo === ref.trainNo;
+  return same && found.element.isConnected ? found.element : undefined;
+}
+
+/**
+ * The train whose stops are open, as its index into Timetable.trips, its service date and
+ * how the address names it, with a function that closes them. Undefined when none is
+ * open, or when the timetable has no such train.
  */
 export function useTripParam(
   timetable: Timetable,
-): { tripIdx: number; serviceDate: string; close: () => void } | undefined {
+): { tripIdx: number; serviceDate: string; ref: TripRef; close: () => void } | undefined {
   const ref = trip.value;
   const tripIdx = useMemo(
     () => (ref === undefined ? undefined : findTrip(timetable, ref.date, ref.trainNo)),
@@ -32,16 +44,5 @@ export function useTripParam(
   if (ref === undefined || tripIdx === undefined) {
     return undefined;
   }
-  return {
-    tripIdx,
-    serviceDate: ref.date,
-    close: () => {
-      trip.value = undefined;
-      const back = opener;
-      opener = undefined;
-      if (back?.isConnected === true) {
-        back.focus();
-      }
-    },
-  };
+  return { tripIdx, serviceDate: ref.date, ref, close: closeTrip };
 }

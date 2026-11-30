@@ -92,6 +92,33 @@ export function dismissNotice(): void {
   noticeText.value = undefined;
 }
 
+/**
+ * The history state of an entry the app added by opening a train's stops, so closing
+ * them can go back to the entry before rather than leave one behind for Back to reopen.
+ */
+const TRIP_ENTRY = { vtimeTrip: true };
+
+function isTripEntry(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "vtimeTrip" in state;
+}
+
+/**
+ * Closes the train's stops. If opening them added a history entry, this goes back to the
+ * one before, the way the browser's Back button closes them. Otherwise, as when the page
+ * was opened on a link to a train, it drops the train from the address instead, so closing
+ * never leaves the site.
+ */
+export function closeTrip(): void {
+  if (trip.peek() === undefined) {
+    return;
+  }
+  if (isTripEntry(history.state)) {
+    history.back();
+  } else {
+    trip.value = undefined;
+  }
+}
+
 /** Applies the search in the address, the way it reads on startup and on Back. */
 function applyAddress(): void {
   const query = parseQuery(location.search);
@@ -105,7 +132,10 @@ function applyAddress(): void {
   });
 }
 
-/** Keeps the address showing the search, adding a history entry when the pair changes. */
+/**
+ * Keeps the address showing the search, adding a history entry when the pair changes or a
+ * train's stops open, so Back returns to the search before or closes the stops.
+ */
 function syncAddress(): () => void {
   return effect(() => {
     const search = formatQuery({
@@ -122,11 +152,14 @@ function syncAddress(): () => void {
     }
     const shown = parseQuery(location.search);
     const pairChanged = shown.from !== from.value || shown.to !== to.value;
+    // Opening a train's stops adds an entry; moving from one train to another doesn't.
+    const tripOpened = shown.trip === undefined && trip.value !== undefined;
     const url = `${location.pathname}${search}${location.hash}`;
-    if (pairChanged && !quietChange) {
-      history.pushState(null, "", url);
+    if ((pairChanged || tripOpened) && !quietChange) {
+      history.pushState(trip.value === undefined ? null : TRIP_ENTRY, "", url);
     } else {
-      history.replaceState(history.state, "", url);
+      // An entry whose stops have closed no longer has a train to go back from.
+      history.replaceState(trip.value === undefined ? null : history.state, "", url);
     }
   });
 }

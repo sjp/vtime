@@ -4,6 +4,7 @@ import { act } from "../test/act.ts";
 import { loadTimetable } from "./data/timetable.ts";
 import {
   at,
+  closeTrip,
   dismissNotice,
   from,
   notice,
@@ -15,6 +16,7 @@ import {
   startState,
   swap,
   to,
+  trip,
   view,
 } from "./state.ts";
 import { readRecents, writeLast, writeRecents, writeView } from "./storage.ts";
@@ -164,6 +166,48 @@ describe("the address", () => {
     expect(to.value).toBe("SSS");
     expect(location.search).toBe("?from=LRA&to=SSS");
     expect(history.length).toBe(entries + 1);
+  });
+});
+
+describe("a train's stops in the address", () => {
+  test("get a history entry when they open, which closing them goes back from", () => {
+    start("?from=SSS&to=LRA");
+    const entries = history.length;
+    trip.value = { date: "20261130", trainNo: "8807" };
+    expect(location.search).toBe("?from=SSS&to=LRA&trip=20261130.8807");
+    expect(history.length).toBe(entries + 1);
+    closeTrip();
+    expect(trip.value).toBeUndefined();
+    expect(location.search).toBe("?from=SSS&to=LRA");
+  });
+
+  test("are replaced when another train's stops take their place", () => {
+    start("?from=SSS&to=LRA");
+    trip.value = { date: "20261130", trainNo: "8807" };
+    const entries = history.length;
+    trip.value = { date: "20261130", trainNo: "8817" };
+    expect(location.search).toBe("?from=SSS&to=LRA&trip=20261130.8817");
+    expect(history.length).toBe(entries);
+  });
+
+  test("close Back's way, staying on the same search", () => {
+    start("?from=SSS&to=LRA");
+    trip.value = { date: "20261130", trainNo: "8807" };
+    goBackTo("?from=SSS&to=LRA");
+    expect(trip.value).toBeUndefined();
+    expect(from.value).toBe("SSS");
+    expect(to.value).toBe("LRA");
+  });
+
+  test("from a link close by replacing the address, without going back", () => {
+    start("?from=SSS&to=LRA&trip=20261130.8807");
+    const entries = history.length;
+    const back = vi.spyOn(history, "back");
+    closeTrip();
+    expect(back).not.toHaveBeenCalled();
+    expect(trip.value).toBeUndefined();
+    expect(location.search).toBe("?from=SSS&to=LRA");
+    expect(history.length).toBe(entries);
   });
 });
 

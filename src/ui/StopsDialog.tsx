@@ -5,7 +5,8 @@ import { dayOffset, formatClock, formatDay, melbourneParts, serviceInstant } fro
 import type { Timetable } from "../core/timetable.ts";
 import { DayMark } from "./DepartureRow.tsx";
 import { from, to } from "./state.ts";
-import { useTripParam } from "./useTripParam.ts";
+import type { TripRef } from "../core/query.ts";
+import { openerOf, useTripParam } from "./useTripParam.ts";
 
 type Stop = ReturnType<typeof stoppingPattern>["stops"][number];
 
@@ -40,6 +41,7 @@ export function StopsDialog({ timetable, index }: { timetable: Timetable; index:
       index={index}
       tripIdx={open.tripIdx}
       serviceDate={open.serviceDate}
+      tripRef={open.ref}
       onClose={open.close}
     />
   );
@@ -50,20 +52,38 @@ function TripStops({
   index,
   tripIdx,
   serviceDate,
+  tripRef,
   onClose,
 }: {
   timetable: Timetable;
   index: StationIndex;
   tripIdx: number;
   serviceDate: string;
+  tripRef: TripRef;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const gone = useRef(false);
+  const train = useRef(tripRef);
+  train.current = tripRef;
   useEffect(() => {
     const element = dialog.current;
     if (element !== null && !element.open) {
       element.showModal();
     }
+    // However the stops close, by Escape, the close button, the backdrop or Back, focus
+    // goes back to the train that opened them, or to the list if that has gone. Back
+    // removes the dialog while it's still open, without a close event, so it's closed
+    // here first: nothing outside an open modal dialog can take focus.
+    return () => {
+      gone.current = true;
+      if (element?.open === true) {
+        element.close();
+      }
+      const target =
+        openerOf(train.current) ?? document.querySelector<HTMLElement>(".journeys > li button");
+      target?.focus();
+    };
   }, []);
 
   const fromIdx = index.stationByCode.get(from.value ?? "");
@@ -97,7 +117,17 @@ function TripStops({
   );
 
   return (
-    <dialog ref={dialog} class="stops" aria-labelledby="stops-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      class="stops"
+      aria-labelledby="stops-title"
+      onClose={() => {
+        // Closing the dialog as it goes, above, isn't the user closing it.
+        if (!gone.current) {
+          onClose();
+        }
+      }}
+    >
       <div class="stops-head">
         <h2 id="stops-title">
           <span class="stops-time">
