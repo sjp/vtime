@@ -2,7 +2,7 @@
 // station's departure board lists them, each marked with whether it gets you to a chosen
 // destination and, if not, why not.
 
-import { searchWindow, type Departure, type SearchOptions } from "./search.ts";
+import { searchWindow, type Departure, type SearchOptions } from "./searchWindow.ts";
 import type { StationTrips } from "./stationIndex.ts";
 import { activeServices } from "./calendar.ts";
 import { dayOffset, melbourneParts, serviceInstant } from "./time.ts";
