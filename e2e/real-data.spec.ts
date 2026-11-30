@@ -5,8 +5,8 @@ import { melbourneParts, serviceInstant } from "../src/core/time.ts";
 import { parseTimetable, type Timetable } from "../src/core/timetable.ts";
 import { expect, test } from "./guard.ts";
 
-// These tests check the timetable the build serves, not a fixture.
-test.use({ timetable: false });
+// These tests check the timetable the build serves, not a fixture, on today's date.
+test.use({ timetable: false, melbourneTime: false });
 
 /**
  * The build CI deploys carries the real timetable from the timetable-data release, so
@@ -28,7 +28,12 @@ test(
   },
   async ({ page }) => {
     test.skip(!REAL_DATA, "Set E2E_REAL_DATA=1 to test a build that serves the real timetable");
-    await page.goto("./");
+    // The app loads the real timetable and finds both stations of a shared link.
+    await page.goto("./?from=SSS&to=GEL");
+    await expect(page.getByRole("combobox", { name: "From" })).toHaveValue("SSS");
+    await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("GEL");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveCount(0);
     // Fetched by the page, the way the app fetches it, so the CSP and serving path apply.
     const json: unknown = await page.evaluate(async () => {
       const response = await fetch("./timetable.json", { cache: "no-cache" });
