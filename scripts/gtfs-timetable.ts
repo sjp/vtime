@@ -18,6 +18,16 @@ import { parseCsv } from "./csv.ts";
 /** Feed files by name (e.g. "stops.txt"), as text. */
 export type FeedFiles = ReadonlyMap<string, string>;
 
+/** The feed files the build reads. The others (shapes.txt alone is about 172 MB) are skipped. */
+export const FEED_FILES: ReadonlySet<string> = new Set([
+  "calendar.txt",
+  "calendar_dates.txt",
+  "routes.txt",
+  "stop_times.txt",
+  "stops.txt",
+  "trips.txt",
+]);
+
 interface BuildInfo {
   /** UTC ISO timestamp recorded as the build time. */
   generated: string;
@@ -31,6 +41,9 @@ const DATE = /^\d{8}$/;
 const TIME = /^(\d+):([0-5]\d):([0-5]\d)$/;
 
 function table(files: FeedFiles, name: string, required = true): Row[] {
+  if (!FEED_FILES.has(name)) {
+    throw new Error(`${name} must be listed in FEED_FILES, or the feed readers skip it`);
+  }
   const text = files.get(name);
   if (text === undefined) {
     if (required) {

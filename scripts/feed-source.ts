@@ -1,16 +1,19 @@
 // Finds, downloads and unpacks the GTFS Schedule feed published by the Victorian
 // Department of Transport and Planning. The download is an archive holding one nested
 // feed archive per transport mode; V/Line trains are `1/google_transit.zip`.
+//
+// The download and what it unpacks to are capped, so a wrong resource or a zip bomb fails
+// the build quickly with a clear message instead of using up the runner's memory.
 
 import { createWriteStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { strFromU8, unzipSync } from "fflate";
 import type { Feed } from "../src/core/timetable.ts";
-import type { FeedFiles } from "./gtfs-timetable.ts";
+import { FEED_FILES, type FeedFiles } from "./gtfs-timetable.ts";
 
 const CKAN_URL = "https://opendata.transport.vic.gov.au/api/3/action/package_show?id=gtfs-schedule";
 
@@ -20,8 +23,19 @@ const FALLBACK_FEED_URL =
 
 const VLINE_TRAIN_FEED = "1/google_transit.zip";
 
-/** shapes.txt is about 172 MB and nothing in the timetable uses it. */
-const SKIPPED_FILES = new Set(["shapes.txt"]);
+const MB = 1024 * 1024;
+
+/** The largest download accepted. The full multi-mode feed is about 300 MB. */
+const MAX_DOWNLOAD_BYTES = 1024 * MB;
+
+/**
+ * The most any one archive entry may unpack to. The V/Line train feed archive is about
+ * 45 MB, and its largest file the build reads (stop_times.txt) about 11 MB.
+ */
+const MAX_ENTRY_BYTES = 256 * MB;
+
+/** The most the entries unpacked from one archive may add up to. */
+const MAX_UNPACKED_BYTES = 512 * MB;
 
 /** A generic client name: the request carries no personal details. */
 const HEADERS = { "User-Agent": "vtime-timetable-builder" };
@@ -29,9 +43,24 @@ const HEADERS = { "User-Agent": "vtime-timetable-builder" };
 const LOOKUP_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
+type Fetch = typeof fetch;
+
+/** An input over one of the size limits. Retrying won't help, so the download isn't retried. */
+class SizeLimitError extends Error {
+  override name = "SizeLimitError";
+}
+
 const log = (message: string) => {
   console.error(message);
 };
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function megabytes(bytes: number): string {
+  return `${(bytes / MB).toFixed(1)} MB`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -63,7 +92,7 @@ export async function findFeedUrl(): Promise<string> {
     }
     throw new Error("no ZIP resource listed");
   } catch (error) {
-    log(`Catalogue lookup failed (${error instanceof Error ? error.message : String(error)})`);
+    log(`Catalogue lookup failed (${describe(error)})`);
     log(`Feed URL (fallback): ${FALLBACK_FEED_URL}`);
     return FALLBACK_FEED_URL;
   }
@@ -89,8 +118,38 @@ export async function headFeed(url: string): Promise<Feed> {
   return feedHeaders(response);
 }
 
-async function downloadOnce(url: string, path: string): Promise<Feed> {
-  const response = await fetch(url, {
+/** Passes bytes through, failing once more than `maxBytes` have gone by. */
+function byteLimit(maxBytes: number): Transform {
+  let seen = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      seen += chunk.length;
+      if (seen > maxBytes) {
+        callback(
+          new SizeLimitError(
+            `The feed download passed the ${megabytes(maxBytes)} limit, so it was stopped`,
+          ),
+        );
+      } else {
+        callback(null, chunk);
+      }
+    },
+  });
+}
+
+interface DownloadOptions {
+  fetcher?: Fetch;
+  /** The largest download accepted, in bytes. */
+  maxBytes?: number;
+}
+
+async function downloadOnce(
+  url: string,
+  path: string,
+  fetcher: Fetch,
+  maxBytes: number,
+): Promise<Feed> {
+  const response = await fetcher(url, {
     headers: HEADERS,
     signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   });
@@ -100,31 +159,75 @@ async function downloadOnce(url: string, path: string): Promise<Feed> {
   // The DOM and Node typings describe the same web stream differently.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const body = response.body as unknown as WebReadableStream<Uint8Array>;
-  await pipeline(Readable.fromWeb(body), createWriteStream(path));
+  const length = Number(response.headers.get("content-length") ?? "");
+  if (length > maxBytes) {
+    await body.cancel();
+    throw new SizeLimitError(
+      `The feed is ${megabytes(length)}, over the ${megabytes(maxBytes)} download limit`,
+    );
+  }
+  await pipeline(Readable.fromWeb(body), byteLimit(maxBytes), createWriteStream(path));
   return feedHeaders(response);
 }
 
 /** Downloads the feed to `path`, retrying once, and returns its caching headers. */
-export async function downloadFeed(url: string, path: string): Promise<Feed> {
+export async function downloadFeed(
+  url: string,
+  path: string,
+  { fetcher = fetch, maxBytes = MAX_DOWNLOAD_BYTES }: DownloadOptions = {},
+): Promise<Feed> {
   try {
-    return await downloadOnce(url, path);
+    return await downloadOnce(url, path, fetcher, maxBytes);
   } catch (error) {
-    log(
-      `Download failed (${error instanceof Error ? error.message : String(error)}); retrying once`,
-    );
-    return await downloadOnce(url, path);
+    if (error instanceof SizeLimitError) {
+      throw error;
+    }
+    log(`Download failed (${describe(error)}); retrying once`);
+    return await downloadOnce(url, path, fetcher, maxBytes);
   }
 }
 
-/** The text files of a single feed archive, without shapes.txt. */
-function unzipFeed(data: Uint8Array): Map<string, string> {
-  const entries = unzipSync(data, {
-    filter: (file) =>
-      file.name.endsWith(".txt") && !SKIPPED_FILES.has(file.name.split("/").at(-1) ?? ""),
+/**
+ * Unpacks the entries of a zip that `wanted` accepts. Their sizes are checked against the
+ * limits before anything is unpacked, and an entry never unpacks to more than its stated
+ * size, so the limits hold even for a zip that misstates them.
+ */
+function unzipLimited(
+  data: Uint8Array,
+  wanted: (name: string) => boolean,
+): Record<string, Uint8Array> {
+  let total = 0;
+  return unzipSync(data, {
+    filter: (file) => {
+      if (!wanted(file.name)) {
+        return false;
+      }
+      if (file.originalSize > MAX_ENTRY_BYTES) {
+        throw new SizeLimitError(
+          `${file.name} would unpack to ${megabytes(file.originalSize)}, over the ${megabytes(MAX_ENTRY_BYTES)} limit for one file`,
+        );
+      }
+      total += file.originalSize;
+      if (total > MAX_UNPACKED_BYTES) {
+        throw new SizeLimitError(
+          `The feed's files would unpack to over the ${megabytes(MAX_UNPACKED_BYTES)} limit`,
+        );
+      }
+      return true;
+    },
   });
+}
+
+function baseName(path: string): string {
+  return path.split("/").at(-1) ?? path;
+}
+
+/** The text files the build reads from a single feed archive. */
+function unzipFeed(data: Uint8Array): Map<string, string> {
+  const entries = unzipLimited(data, (name) => FEED_FILES.has(baseName(name)));
   const files = new Map<string, string>();
   for (const [name, content] of Object.entries(entries)) {
-    files.set(name.split("/").at(-1) ?? name, strFromU8(content));
+    files.set(baseName(name), strFromU8(content));
   }
   return files;
 }
@@ -134,20 +237,31 @@ function unzipFeed(data: Uint8Array): Map<string, string> {
  * nested `1/google_transit.zip` is used) or a single feed archive.
  */
 export function readFeedZip(data: Uint8Array): Map<string, string> {
-  const outer = unzipSync(data, { filter: (file) => file.name === VLINE_TRAIN_FEED });
+  if (data.length > MAX_DOWNLOAD_BYTES) {
+    throw new SizeLimitError(
+      `The feed is ${megabytes(data.length)}, over the ${megabytes(MAX_DOWNLOAD_BYTES)} limit`,
+    );
+  }
+  const outer = unzipLimited(data, (name) => name === VLINE_TRAIN_FEED);
   return unzipFeed(Object.hasOwn(outer, VLINE_TRAIN_FEED) ? outer[VLINE_TRAIN_FEED] : data);
 }
 
 /** The feed's files from an extracted folder or a zip file. */
 export async function readLocalFeed(path: string): Promise<FeedFiles> {
-  if ((await stat(path)).isDirectory()) {
+  const info = await stat(path);
+  if (info.isDirectory()) {
     const files = new Map<string, string>();
     for (const name of await readdir(path)) {
-      if (name.endsWith(".txt") && !SKIPPED_FILES.has(name)) {
+      if (FEED_FILES.has(name)) {
         files.set(name, await readFile(join(path, name), "utf8"));
       }
     }
     return files;
+  }
+  if (info.size > MAX_DOWNLOAD_BYTES) {
+    throw new SizeLimitError(
+      `${path} is ${megabytes(info.size)}, over the ${megabytes(MAX_DOWNLOAD_BYTES)} limit`,
+    );
   }
   return readFeedZip(await readFile(path));
 }
