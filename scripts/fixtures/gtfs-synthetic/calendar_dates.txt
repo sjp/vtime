@@ -1,0 +1,3 @@
+﻿service_id,date,exception_type
+"WK","20270405","2"
+"ADD","20270405","1"
