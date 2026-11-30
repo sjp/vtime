@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import type { BoardRow } from "../core/board.ts";
 import type { StationIndex } from "../core/stationIndex.ts";
 import { formatClock } from "../core/time.ts";
-import type { Timetable } from "../core/timetable.ts";
+import { tripRoute, type Timetable } from "../core/timetable.ts";
 import { DepartureList } from "./DepartureList.tsx";
 import { DayMark, DepartureRow } from "./DepartureRow.tsx";
 import { itemAt } from "./itemAt.ts";
@@ -115,7 +115,7 @@ function BoardList({
 
 /** The name of the line a trip runs on, e.g. "Geelong line". */
 function lineName(timetable: Timetable, tripIdx: number): string {
-  const route = itemAt(timetable.routes, itemAt(timetable.trips, tripIdx)[1]);
+  const route = itemAt(timetable.routes, tripRoute(itemAt(timetable.trips, tripIdx)));
   return `${itemAt(timetable.lines, route.line)} line`;
 }
 

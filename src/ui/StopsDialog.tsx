@@ -2,7 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { StationIndex } from "../core/stationIndex.ts";
 import { rideOn, stoppingPattern } from "../core/stops.ts";
 import { dayOffset, formatClock, formatDay, melbourneParts, serviceInstant } from "../core/time.ts";
-import type { Timetable } from "../core/timetable.ts";
+import { stopDep, tripStops, type Timetable } from "../core/timetable.ts";
 import { DayMark } from "./DepartureRow.tsx";
 import { itemAt } from "./itemAt.ts";
 import { from, to } from "./state.ts";
@@ -90,12 +90,12 @@ function TripStops({
   const fromIdx = index.stationByCode.get(from.value ?? "");
   const toIdx = index.stationByCode.get(to.value ?? "");
   const { boardIdx, alightIdx } = rideOn(timetable, tripIdx, fromIdx, toIdx);
-  const stops = itemAt(timetable.trips, tripIdx)[5];
+  const stops = tripStops(itemAt(timetable.trips, tripIdx));
   // The departure the dialog is headed with: from the From station if you board there,
   // otherwise from where the train starts. Days count from the date it leaves, as in the
   // list it was opened from.
   const headIdx = Math.max(boardIdx, 0);
-  const date = melbourneParts(serviceInstant(serviceDate, itemAt(stops, headIdx)[2])).date;
+  const date = melbourneParts(serviceInstant(serviceDate, stopDep(itemAt(stops, headIdx)))).date;
   const pattern = stoppingPattern(timetable, tripIdx, serviceDate, boardIdx, {
     alightIdx,
     relativeToDate: date,
