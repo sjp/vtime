@@ -5,6 +5,9 @@ import { melbourneParts, serviceInstant } from "../src/core/time.ts";
 import { parseTimetable, type Timetable } from "../src/core/timetable.ts";
 import { expect, test } from "./guard.ts";
 
+// These tests check the timetable the build serves, not a fixture.
+test.use({ timetable: false });
+
 /**
  * The build CI deploys carries the real timetable from the timetable-data release, so
  * these tests run only when E2E_REAL_DATA=1 says the served build has it. Every other

@@ -1,4 +1,5 @@
 import { expect, test as base, type BrowserContext } from "@playwright/test";
+import { serveFixtureTimetable } from "./harness.ts";
 
 declare global {
   interface Window {
@@ -37,9 +38,27 @@ export async function watchContext(context: BrowserContext): Promise<Watched> {
  * Playwright's `test`, failing any test whose pages log a console error, throw, or break
  * the CSP, even when the test fails first. `test.use({ consoleErrors: "allow" })` lets
  * console errors through for tests that expect them.
+ *
+ * Every page gets the named GTFS test fixture's timetable in place of the served one;
+ * `test.use({ timetable: false })` lets the served timetable through.
  */
-export const test = base.extend<{ consoleErrors: "fail" | "allow"; guard: Watched }>({
+export const test = base.extend<{
+  consoleErrors: "fail" | "allow";
+  timetable: string | false;
+  guard: Watched;
+  fixtureTimetable: undefined;
+}>({
   consoleErrors: ["fail", { option: true }],
+  timetable: ["gtfs-2026-11-27", { option: true }],
+  fixtureTimetable: [
+    async ({ context, timetable }, use) => {
+      if (timetable !== false) {
+        await serveFixtureTimetable(context, timetable);
+      }
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   guard: [
     async ({ context, consoleErrors }, use) => {
       const watched = await watchContext(context);
