@@ -5,7 +5,13 @@ import {
   NO_DROPOFF,
   NO_PICKUP,
   parseTimetable,
+  stopFlags,
+  stopStation,
   TRAIN_NUMBER_PATTERN,
+  tripDirection,
+  tripService,
+  tripStops,
+  tripTrainNo,
   type Service,
   type Timetable,
 } from "../src/core/timetable.ts";
@@ -88,8 +94,9 @@ export function runsOn(service: Service, day: string): boolean {
  */
 function repeatedTrainNumbers(timetable: Timetable, services: Map<string, Service>): string[] {
   const byNumber = new Map<string, Service[]>();
-  for (const [serviceId, , , , trainNo] of timetable.trips) {
-    const service = services.get(serviceId);
+  for (const trip of timetable.trips) {
+    const trainNo = tripTrainNo(trip);
+    const service = services.get(tripService(trip));
     if (service !== undefined) {
       byNumber.set(trainNo, [...(byNumber.get(trainNo) ?? []), service]);
     }
@@ -142,7 +149,8 @@ function misplacedStations(timetable: Timetable): string[] {
 /** Each train number that doesn't fit in a link to its trip. */
 function unlinkableTrainNumbers(timetable: Timetable): string[] {
   const bad = new Set<string>();
-  for (const [, , , , trainNo] of timetable.trips) {
+  for (const trip of timetable.trips) {
+    const trainNo = tripTrainNo(trip);
     if (!TRAIN_NUMBER_PATTERN.test(trainNo)) {
       bad.add(trainNo);
     }
@@ -162,7 +170,7 @@ function daysWithoutTrips(
   services: Map<string, Service>,
   days: string[],
 ): string[] {
-  const used = [...new Set(timetable.trips.map((trip) => trip[0]))].flatMap((id) => {
+  const used = [...new Set(timetable.trips.map((trip) => tripService(trip)))].flatMap((id) => {
     const service = services.get(id);
     return service === undefined ? [] : [service];
   });
@@ -190,19 +198,21 @@ function canaryProblems(
 ): string[] {
   let departs = false;
   const served: [boolean, boolean] = [false, false];
-  for (const [serviceId, , direction, , , stops] of timetable.trips) {
-    if (!running.has(serviceId)) {
+  for (const trip of timetable.trips) {
+    if (!running.has(tripService(trip))) {
       continue;
     }
-    const i = stops.findIndex((stop) => stop[0] === station);
+    const stops = tripStops(trip);
+    const i = stops.findIndex((stop) => stopStation(stop) === station);
     const stop = stops[i];
     if (stop === undefined) {
       continue;
     }
-    const boards = (stop[3] & NO_PICKUP) === 0 && i < stops.length - 1;
-    const alights = (stop[3] & NO_DROPOFF) === 0 && i > 0;
+    const flags = stopFlags(stop);
+    const boards = (flags & NO_PICKUP) === 0 && i < stops.length - 1;
+    const alights = (flags & NO_DROPOFF) === 0 && i > 0;
     departs ||= boards;
-    served[direction] ||= boards || alights;
+    served[tripDirection(trip)] ||= boards || alights;
   }
   const problems: string[] = [];
   if (!departs) {

@@ -3,13 +3,18 @@
 
 import {
   FORMAT_VERSION,
+  makeStop,
+  makeTrip,
   NO_DROPOFF,
   NO_PICKUP,
+  stopDep,
+  tripService,
+  tripStops,
+  tripTrainNo,
   type Feed,
   type Route,
   type Service,
   type Station,
-  type StopTuple,
   type Timetable,
   type Trip,
 } from "../src/core/timetable.ts";
@@ -76,6 +81,12 @@ function compare(a: string, b: string): number {
 /** The last segment of `id` after `separator`, e.g. "SSS" from "vic:rail:SSS". */
 function lastSegment(id: string, separator: string): string {
   return id.slice(id.lastIndexOf(separator) + 1);
+}
+
+/** When a trip leaves its first stop, in service-day minutes. */
+function firstDeparture(trip: Trip): number {
+  const first = tripStops(trip).at(0);
+  return first === undefined ? 0 : stopDep(first);
 }
 
 /** A station name without padding or a trailing " Railway Station" / " Station". */
@@ -351,27 +362,27 @@ export function buildTimetable(files: FeedFiles, info: BuildInfo): Timetable {
   const output: Trip[] = trips.map((trip) => {
     const route = routeIndex.get(trip.routeId) ?? -1;
     const line = routes[route]?.line ?? -1;
-    const stopTuples = trip.stops.map((stop): StopTuple => {
+    const tripStopList = trip.stops.map((stop) => {
       const station = stationIndex.get(stop.station.id) ?? -1;
       stationLines[station]?.add(line);
-      return [station, stop.arr, stop.dep, stop.flags];
+      return makeStop(station, stop.arr, stop.dep, stop.flags);
     });
-    return [
-      trip.serviceId,
+    return makeTrip({
+      serviceId: trip.serviceId,
       route,
-      trip.direction,
-      trip.headsign,
-      lastSegment(trip.id, "-"),
-      stopTuples,
-    ];
+      direction: trip.direction,
+      headsign: trip.headsign,
+      trainNo: lastSegment(trip.id, "-"),
+      stops: tripStopList,
+    });
   });
   // Trips in order of first departure, with ties broken by fields that are unique together.
   const sortKeys = new Map(output.map((trip, i) => [trip, trips[i]?.id ?? ""]));
   output.sort(
     (a, b) =>
-      (a[5][0]?.[2] ?? 0) - (b[5][0]?.[2] ?? 0) ||
-      compare(a[4], b[4]) ||
-      compare(a[0], b[0]) ||
+      firstDeparture(a) - firstDeparture(b) ||
+      compare(tripTrainNo(a), tripTrainNo(b)) ||
+      compare(tripService(a), tripService(b)) ||
       compare(sortKeys.get(a) ?? "", sortKeys.get(b) ?? ""),
   );
 
