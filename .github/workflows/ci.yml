@@ -71,6 +71,11 @@ jobs:
             sleep 20
           done
           node scripts/check-timetable.ts dist/timetable.json
+      # Every other check uses small fixtures, so this is what notices the real timetable
+      # growing past 150 KB gzipped, or parsing, indexing or searching it getting much slower.
+      - name: Check the published timetable's size and speed
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: node scripts/check-performance.ts dist/timetable.json
       - name: Get Playwright version
         id: playwright-version
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
