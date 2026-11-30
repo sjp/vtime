@@ -10,11 +10,11 @@ export interface Query {
    * Station codes, e.g. "SSS", as written in the link: the caller checks them against the
    * timetable, so it can say which one it doesn't know.
    */
-  from?: string;
-  to?: string;
+  from?: string | undefined;
+  to?: string | undefined;
   /** The instant to search from, or undefined for "now". */
-  at?: number;
-  view?: View;
+  at?: number | undefined;
+  view?: View | undefined;
 }
 
 function code(value: string | null): string | undefined {

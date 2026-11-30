@@ -11,6 +11,12 @@ export interface Pair {
   to: string;
 }
 
+/** Two stations, either of which may not be chosen yet. */
+export interface PartialPair {
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
 /** How many recent pairs are kept. */
 const MAX_RECENTS = 6;
 
@@ -49,13 +55,13 @@ function write(key: string, value: Record<string, unknown>): void {
 }
 
 /** The last stations searched, either of which may be missing. */
-export function readLast(): Partial<Pair> {
+export function readLast(): PartialPair {
   const value = read(LAST);
   const pick = (key: string) => {
     const code = value?.[key];
     return typeof code === "string" ? code : undefined;
   };
-  const last: Partial<Pair> = {};
+  const last: PartialPair = {};
   const from = pick("from");
   const to = pick("to");
   if (from !== undefined) {
@@ -67,7 +73,7 @@ export function readLast(): Partial<Pair> {
   return last;
 }
 
-export function writeLast(last: Partial<Pair>): void {
+export function writeLast(last: PartialPair): void {
   write(LAST, { from: last.from, to: last.to });
 }
 
