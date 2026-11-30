@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { searchStations } from "../core/stationSearch.ts";
 import type { Station } from "../core/timetable.ts";
@@ -6,10 +7,20 @@ import type { Station } from "../core/timetable.ts";
 const RECENT_LIMIT = 5;
 
 interface Option {
-  station: Station;
+  /** Undefined for the picker's action, listed above the stations. */
+  station: Station | undefined;
   /** [start, end) of the typed text within the name, to mark. */
   highlight: readonly [number, number] | undefined;
   disabled: boolean;
+}
+
+/** Something the list offers above the stations, such as finding the nearest one. */
+interface Action {
+  label: string;
+  detail: string;
+  /** A symbol shown before the label, hidden from screen readers. */
+  icon: string;
+  onPick: () => void;
 }
 
 interface Group {
@@ -55,7 +66,8 @@ function countText(count: number): string {
  * ↓ and ↑ move, Enter or Tab picks, and Esc closes and puts back the station chosen
  * before. With nothing typed, the list shows recent stations and then every station A–Z.
  * The station given as `unavailable` is listed but can't be picked, with its note in
- * place of its lines.
+ * place of its lines. An `action` is listed first while nothing is typed, and `children`
+ * go after the field, beside it.
  */
 export function StationPicker({
   id,
@@ -66,6 +78,8 @@ export function StationPicker({
   onChange,
   recent,
   unavailable,
+  action,
+  children,
 }: {
   id: string;
   label: string;
@@ -77,6 +91,8 @@ export function StationPicker({
   /** Recently used station codes, most recent first. Unknown codes are ignored. */
   recent: readonly string[];
   unavailable?: { code: string | undefined; note: string };
+  action?: Action | undefined;
+  children?: ComponentChildren;
 }) {
   /** The text typed since the list opened, or undefined while showing the chosen name. */
   const [query, setQuery] = useState<string | undefined>(undefined);
@@ -118,9 +134,19 @@ export function StationPicker({
       })
       .slice(0, RECENT_LIMIT);
     const all = { label: "All stations", options: byName.map((station) => option(station)) };
-    return recentStations.length === 0
-      ? [all]
-      : [{ label: "Recent", options: recentStations.map((station) => option(station)) }, all];
+    const stationGroups =
+      recentStations.length === 0
+        ? [all]
+        : [{ label: "Recent", options: recentStations.map((station) => option(station)) }, all];
+    return action === undefined
+      ? stationGroups
+      : [
+          {
+            label: undefined,
+            options: [{ station: undefined, highlight: undefined, disabled: false }],
+          },
+          ...stationGroups,
+        ];
   };
 
   const groups = groupsFor(query);
@@ -149,7 +175,8 @@ export function StationPicker({
   /** Opens the full list with the chosen station highlighted, or the first or last one. */
   const openList = (step: 1 | -1 | 0) => {
     const list = groupsFor(query).flatMap((group) => group.options);
-    const chosenAt = list.findLastIndex((option) => option.station === chosen);
+    const chosenAt =
+      chosen === undefined ? -1 : list.findLastIndex((option) => option.station === chosen);
     setOpen(true);
     if (step === 0) {
       setActive(chosenAt);
@@ -174,8 +201,12 @@ export function StationPicker({
     if (option.disabled) {
       return;
     }
-    onChange(option.station.code);
     close();
+    if (option.station === undefined) {
+      action?.onPick();
+    } else {
+      onChange(option.station.code);
+    }
   };
 
   const onInput = (text: string) => {
@@ -300,12 +331,18 @@ export function StationPicker({
             groups.map((group) => {
               const items = group.options.map((option) => {
                 const at = position++;
-                const detail = option.disabled
-                  ? unavailable?.note
-                  : linesText(option.station, lines);
+                const { station } = option;
+                let detail: string | undefined;
+                if (station === undefined) {
+                  detail = action?.detail;
+                } else {
+                  detail = option.disabled ? unavailable?.note : linesText(station, lines);
+                }
                 return (
                   <div
-                    key={`${group.label ?? "match"}-${option.station.code}`}
+                    key={
+                      station === undefined ? "action" : `${group.label ?? "match"}-${station.code}`
+                    }
                     id={optionId(at)}
                     role="option"
                     class="combobox-option"
@@ -316,7 +353,16 @@ export function StationPicker({
                     }}
                   >
                     <span class="option-name">
-                      <Name name={option.station.name} highlight={option.highlight} />
+                      {station === undefined ? (
+                        <>
+                          <span class="option-icon" aria-hidden="true">
+                            {action?.icon}
+                          </span>
+                          {action?.label}
+                        </>
+                      ) : (
+                        <Name name={station.name} highlight={option.highlight} />
+                      )}
                     </span>
                     {detail !== undefined && detail !== "" && (
                       <span class="option-detail">{detail}</span>
@@ -337,9 +383,18 @@ export function StationPicker({
             })}
         </div>
         <div class="visually-hidden" aria-live="polite">
-          {open ? countText(new Set(options.map((option) => option.station)).size) : ""}
+          {open
+            ? countText(
+                new Set(
+                  options.flatMap((option) =>
+                    option.station === undefined ? [] : [option.station],
+                  ),
+                ).size,
+              )
+            : ""}
         </div>
       </div>
+      {children}
     </div>
   );
 }

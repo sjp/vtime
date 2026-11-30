@@ -242,4 +242,38 @@ describe("StationPicker", () => {
     expect(document.activeElement).toBe(input());
     expect(screen.queryByRole("button", { name: "Clear To" })).toBeNull();
   });
+
+  test("lists an action first while nothing is typed, and picking it runs the action", () => {
+    const onPick = vi.fn<() => void>();
+    const onChange = vi.fn<(code: string | undefined) => void>();
+    render(
+      <StationPicker
+        id="to"
+        label="To"
+        stations={STATIONS}
+        lines={LINES}
+        value={undefined}
+        recent={["LRA"]}
+        action={{ label: "Nearest station", detail: "Uses your location", icon: "📍", onPick }}
+        onChange={onChange}
+      >
+        <button type="button">Beside</button>
+      </StationPicker>,
+    );
+    expect(screen.getByRole("button", { name: "Beside" })).toBeDefined();
+    key("ArrowDown");
+    expect(names()[0]).toBe("📍Nearest station");
+    expect(options()[0].querySelector(".option-detail")?.textContent).toBe("Uses your location");
+    expect(activeName()).toBe("📍Nearest station");
+    // The action isn't a station, so it isn't counted as one.
+    expect(screen.getByText(`${String(STATIONS.length)} stations`)).toBeDefined();
+    type("foot");
+    expect(names()).toEqual(["Footscray"]);
+    type("");
+    key("ArrowDown");
+    key("Enter");
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+  });
 });
