@@ -5,6 +5,7 @@ import { formatClock } from "../core/time.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { DepartureList } from "./DepartureList.tsx";
 import { DayMark, DepartureRow } from "./DepartureRow.tsx";
+import { ResultsHeading } from "./ResultsHeading.tsx";
 import { at, from, now, to } from "./state.ts";
 import { TimeControl } from "./TimeControl.tsx";
 import { useBoard } from "./useBoard.ts";
@@ -47,6 +48,7 @@ export function BoardView({ timetable, index }: { timetable: Timetable; index: S
           Only trains to {timetable.stations[toIdx].name}
         </button>
       )}
+      <ResultsHeading>Trains leaving {timetable.stations[fromIdx].name}</ResultsHeading>
       <BoardList
         key={key}
         timetable={timetable}

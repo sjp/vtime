@@ -68,6 +68,8 @@ test("an unknown station in the address is dropped with a notice", async ({ page
   await expect(page).toHaveURL(/\?to=LRA$/);
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByRole("status")).toHaveCount(0);
+  // The button goes, so focus moves to From rather than back to the page.
+  await expect(page.getByRole("combobox", { name: "From" })).toBeFocused();
 });
 
 test("a recent pair can be picked again and forgotten", async ({ page }) => {
@@ -82,4 +84,48 @@ test("a recent pair can be picked again and forgotten", async ({ page }) => {
     .getByRole("button", { name: "Remove Southern Cross → Lara from recent searches" })
     .click();
   await expect(chip).toHaveCount(0);
+});
+
+test("picking a recent pair moves focus to the trains' heading", async ({ page }) => {
+  await page.goto("./?from=SSS&to=LRA");
+  await expect(page.locator(".journey").first()).toBeVisible();
+  await page.getByRole("button", { name: "Clear To" }).click();
+  await page.getByRole("button", { name: "Southern Cross → Lara", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "Trains from Southern Cross to Lara" });
+  await expect(heading).toBeFocused();
+  // The next Tab goes on into the list rather than back to the top of the page.
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".trains button").first()).toBeFocused();
+});
+
+test("removing a recent pair moves focus to the next one, the previous one, then From", async ({
+  page,
+}) => {
+  for (const to of ["LRA", "GEL", "WPP"]) {
+    await page.goto(`./?from=SSS&to=${to}`);
+    // A pair is remembered just after its trains show, so wait for it to be stored
+    // before leaving the page.
+    await page.waitForFunction(
+      (code) => localStorage.getItem("vtime:recents")?.includes(`"to":"${code}"`) === true,
+      to,
+    );
+  }
+  await page.getByRole("button", { name: "Clear To" }).click();
+  const picks = page.locator(".chip-pick");
+  await expect(picks).toHaveCount(3);
+  const labels = await picks.allTextContents();
+  const remove = (label: string) =>
+    page.getByRole("button", { name: `Remove ${label} from recent searches` }).click();
+  const chip = (label: string) => page.getByRole("button", { name: label, exact: true });
+
+  // The first goes, so focus moves to the one after it.
+  await remove(labels[0]);
+  await expect(chip(labels[1])).toBeFocused();
+  // The last goes, so focus moves to the one before it.
+  await remove(labels[2]);
+  await expect(chip(labels[1])).toBeFocused();
+  // None are left, so focus moves to From.
+  await remove(labels[1]);
+  await expect(picks).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "From" })).toBeFocused();
 });

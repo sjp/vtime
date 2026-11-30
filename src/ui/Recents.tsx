@@ -1,10 +1,14 @@
 import type { StationIndex } from "../core/stationIndex.ts";
 import type { Station } from "../core/timetable.ts";
+import { focusFrom, focusResultsNext } from "./focus.ts";
 import { recents, removeRecent, setPair } from "./state.ts";
 
 /**
  * Recently searched pairs as one-tap chips, each with a button that forgets it. Pairs
- * with a station the timetable no longer has are left out.
+ * with a station the timetable no longer has are left out. Each of these buttons goes
+ * away when used, so focus moves on rather than falling back to the page: picking a pair
+ * moves it to the trains' heading, and removing one moves it to the next chip, or the
+ * previous one if it was last, or the From field once none are left.
  */
 export function Recents({
   stations,
@@ -37,6 +41,7 @@ export function Recents({
               type="button"
               class="chip-pick"
               onClick={() => {
+                focusResultsNext();
                 setPair(pair);
               }}
             >
@@ -46,7 +51,17 @@ export function Recents({
               type="button"
               class="chip-remove"
               aria-label={`Remove ${label} from recent searches`}
-              onClick={() => {
+              onClick={(event) => {
+                // The other chips keep their elements, so the one to move to can take
+                // focus before this one goes.
+                const chip = event.currentTarget.closest("li");
+                const other = chip?.nextElementSibling ?? chip?.previousElementSibling;
+                const next = other?.querySelector<HTMLElement>(".chip-pick");
+                if (next === null || next === undefined) {
+                  focusFrom();
+                } else {
+                  next.focus();
+                }
                 removeRecent(pair);
               }}
             >

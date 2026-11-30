@@ -2,6 +2,7 @@ import type { StationIndex } from "../core/stationIndex.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { BoardView } from "./BoardView.tsx";
 import { loadTimetable, timetableState } from "./data/timetable.ts";
+import { focusFrom } from "./focus.ts";
 import { LoadError, LoadingSkeleton } from "./LoadStatus.tsx";
 import { Recents } from "./Recents.tsx";
 import { SearchForm } from "./SearchForm.tsx";
@@ -68,7 +69,10 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
   );
 }
 
-/** A problem with the address, such as a station code the timetable doesn't have. */
+/**
+ * A problem with the address, such as a station code the timetable doesn't have. Its
+ * button goes once used, so focus moves to the From field rather than the page.
+ */
 function Notice() {
   const text = notice.value;
   if (text === undefined) {
@@ -77,7 +81,15 @@ function Notice() {
   return (
     <div class="notice" role="status">
       <p>{text}</p>
-      <button type="button" class="notice-dismiss" aria-label="Dismiss" onClick={dismissNotice}>
+      <button
+        type="button"
+        class="notice-dismiss"
+        aria-label="Dismiss"
+        onClick={() => {
+          focusFrom();
+          dismissNotice();
+        }}
+      >
         <span aria-hidden="true">×</span>
       </button>
     </div>

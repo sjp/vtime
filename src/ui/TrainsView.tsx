@@ -3,6 +3,7 @@ import type { StationIndex } from "../core/stationIndex.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { DepartureList } from "./DepartureList.tsx";
 import { JourneyRow } from "./JourneyRow.tsx";
+import { ResultsHeading } from "./ResultsHeading.tsx";
 import { at, from, now, rememberPair, to } from "./state.ts";
 import { TimeControl } from "./TimeControl.tsx";
 import { showCountdowns } from "./useDepartures.ts";
@@ -28,6 +29,9 @@ export function TrainsView({ timetable, index }: { timetable: Timetable; index: 
     <>
       <TimeControl timetable={timetable} />
       <Warnings timetable={timetable} />
+      <ResultsHeading>
+        Trains from {timetable.stations[fromIdx].name} to {timetable.stations[toIdx].name}
+      </ResultsHeading>
       <TrainList key={key} timetable={timetable} index={index} from={fromIdx} to={toIdx} />
     </>
   );
