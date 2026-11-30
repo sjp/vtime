@@ -3,7 +3,12 @@ name: Timetable
 # Builds timetable.json from the V/Line GTFS Schedule feed and publishes it, with
 # feed-meta.json, as assets of the release tagged timetable-data. Every Pages deploy
 # downloads the timetable from there. If the build's sanity checks fail, nothing is
-# uploaded and the site keeps the last good timetable.
+# uploaded and the site keeps the last good timetable. The timetable it replaces stays on
+# the release as timetable.prev.json, for rolling back.
+#
+# After publishing, it starts CI to deploy the site and waits for it, so a failed deploy
+# fails this run too. When the feed hasn't changed but the live site still serves an older
+# timetable than the release (because an earlier deploy failed), it deploys again.
 
 on:
   # Weekly, on Sunday at 07:30 AEDT (06:30 AEST). The feed usually changes about once a
@@ -36,6 +41,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       changed: ${{ steps.build.outputs.changed }}
+      stale: ${{ steps.live.outputs.stale }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,18 +54,27 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
 
+      # A previous build counts only if the release has both its timetable.json and its
+      # feed-meta.json. If an upload failed partway and either is missing, this build starts
+      # afresh instead of skipping an unchanged feed.
       - name: Read the previous build's feed ETag
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release download "$TAG" --pattern feed-meta.json --dir previous
-            echo "etag=$(jq -r '.feed.etag // empty' previous/feed-meta.json)" >> "$GITHUB_OUTPUT"
-          else
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
             echo "There is no $TAG release yet, so this is the first build."
+            exit 0
           fi
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if ! grep -qxF timetable.json <<< "$assets" || ! grep -qxF feed-meta.json <<< "$assets"; then
+            echo "The $TAG release is missing timetable.json or feed-meta.json, so this build starts afresh."
+            exit 0
+          fi
+          gh release download "$TAG" --pattern timetable.json --pattern feed-meta.json --dir previous
+          echo "etag=$(jq -r '.feed.etag // empty' previous/feed-meta.json)" >> "$GITHUB_OUTPUT"
+          echo "timetable-etag=$(jq -r '.feed.etag // empty' previous/timetable.json)" >> "$GITHUB_OUTPUT"
 
       - name: Build the timetable
         id: build
@@ -78,6 +93,24 @@ jobs:
             echo "The feed's ETag ($ETAG) hasn't changed since the last build, so nothing was published." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Compares with the release's timetable.json rather than its feed-meta.json, so that
+      # after a rollback (an older timetable re-uploaded as timetable.json) the site isn't
+      # redeployed every week.
+      - name: Check the live site serves the published timetable
+        id: live
+        if: steps.build.outputs.changed == 'false'
+        env:
+          RELEASE_ETAG: ${{ steps.previous.outputs.timetable-etag }}
+          SITE_URL: https://sjp.github.io/vtime/
+        run: |
+          live=$(curl -fsSL --retry 3 -H "Cache-Control: no-cache" "${SITE_URL}timetable.json?run=$GITHUB_RUN_ID" | jq -r '.feed.etag // empty' || true)
+          if [ -n "$live" ] && [ "$live" = "$RELEASE_ETAG" ]; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "The live site serves the timetable for feed ETag '${live:-(none)}', but the release has '$RELEASE_ETAG', so the site is being deployed again." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # Rendered here so that the publish job doesn't need Node.
@@ -126,8 +159,6 @@ jobs:
     permissions:
       # To create the release and upload its assets.
       contents: write
-      # To start the CI workflow that deploys the site.
-      actions: write
     env:
       GH_REPO: ${{ github.repository }}
 
@@ -137,6 +168,13 @@ jobs:
           name: timetable
           path: out
 
+      # The ETag in feed-meta.json is what tells later runs the feed has been published, so
+      # it's uploaded only once the new timetable.json is in place. If any step fails
+      # partway, the next run sees the old ETag or a missing asset and builds again.
+      #
+      # The new timetable is uploaded under a temporary name and then renamed, because
+      # replacing an asset deletes it before the upload starts, and a deploy that downloads
+      # in that gap would find no timetable.json.
       - name: Publish the release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,11 +182,77 @@ jobs:
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --title "Timetable data" --notes-file out/notes.md --latest=false --target "$GITHUB_SHA"
           fi
-          gh release upload "$TAG" out/timetable.json out/feed-meta.json --clobber
+          asset_id() {
+            gh api "repos/$GH_REPO/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+          rename_asset() {
+            gh api --method PATCH "repos/$GH_REPO/releases/assets/$1" -f name="$2" --silent
+          }
+
+          cp out/timetable.json out/timetable.next.json
+          gh release upload "$TAG" out/timetable.next.json --clobber
+
+          current=$(asset_id timetable.json)
+          if [ -n "$current" ]; then
+            previous=$(asset_id timetable.prev.json)
+            if [ -n "$previous" ]; then
+              gh api --method DELETE "repos/$GH_REPO/releases/assets/$previous" --silent
+            fi
+            rename_asset "$current" timetable.prev.json
+          fi
+          rename_asset "$(asset_id timetable.next.json)" timetable.json
+
+          gh release upload "$TAG" out/feed-meta.json --clobber
           gh release edit "$TAG" --notes-file out/notes.md
 
+  # Starts CI, which deploys the site with the release's timetable, and waits for it, so that
+  # this run fails (and notifies the owner) when the deploy fails. It runs after a new
+  # timetable is published, and when the live site lags the release.
+  deploy:
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && needs.build.outputs.stale == 'true'))
+    runs-on: ubuntu-latest
+    # CI takes up to 40 minutes, and may queue behind a CI run for a push to main.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # To start the CI workflow and follow its run.
+      actions: write
+      # To read the annotations of the CI run's jobs while following it.
+      checks: read
+    env:
+      GH_REPO: ${{ github.repository }}
+
+    steps:
       # Unlike a push, a workflow_dispatch sent with GITHUB_TOKEN does start a workflow run.
-      - name: Deploy the site with the new timetable
+      # The dispatch API returns the new run's id when asked. If it doesn't (or rejects the
+      # request for it), the run is found as the first CI dispatch on main created since just
+      # before this one.
+      - name: Deploy the site
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref main
+        run: |
+          since=$(date -u -d "-1 minute" +%Y-%m-%dT%H:%M:%SZ)
+          dispatches="repos/$GH_REPO/actions/workflows/ci.yml/dispatches"
+          if ! response=$(gh api --method POST "$dispatches" -f ref=main -F return_run_details=true); then
+            response=$(gh api --method POST "$dispatches" -f ref=main)
+          fi
+          run_id=$(jq -r '.workflow_run_id // empty' <<< "$response" 2> /dev/null || true)
+          for _ in $(seq 1 24); do
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 5
+            run_id=$(gh run list --workflow ci.yml --event workflow_dispatch --branch main --limit 20 \
+              --json databaseId,createdAt \
+              --jq "[.[] | select(.createdAt >= \"$since\")] | sort_by(.createdAt) | first | .databaseId // empty")
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::CI was started, but its run couldn't be found to wait for."
+            exit 1
+          fi
+          echo "Deploying with CI run https://github.com/$GH_REPO/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --exit-status --interval 30

@@ -55,11 +55,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        # Retries ride out a brief network failure or a Timetable run renaming the assets.
         run: |
-          if ! gh release download timetable-data --pattern timetable.json --dir dist; then
-            echo "::error::The timetable-data release has no timetable.json. Run the Timetable workflow once to bootstrap."
-            exit 1
-          fi
+          for attempt in 1 2 3; do
+            if gh release download timetable-data --pattern timetable.json --dir dist --clobber; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::Couldn't download timetable.json from the timetable-data release. If the release doesn't exist yet, run the Timetable workflow once to create it. If it has no timetable.json, run the Timetable workflow again, or roll back by re-uploading timetable.prev.json as timetable.json."
+              exit 1
+            fi
+            sleep 20
+          done
           node scripts/check-timetable.ts dist/timetable.json
       - name: Get Playwright version
         id: playwright-version
