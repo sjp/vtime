@@ -308,6 +308,15 @@ input::placeholder {
   }
 }
 
+/* Takes the Nearest button's place when the app is framed, wrapping onto two lines so
+   the picker keeps its room. */
+.nearest-elsewhere {
+  max-width: 6.5rem;
+  margin-left: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
 .nearest-icon,
 .spinner {
   display: inline-block;

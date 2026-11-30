@@ -72,3 +72,34 @@ test.describe("with location blocked", () => {
     await expect(page.getByText("Location is off for this site")).toHaveCount(0);
   });
 });
+
+test.describe("inside another site's frame", () => {
+  test.beforeEach(async ({ context }) => {
+    // Even with location allowed, the framed app mustn't offer to use it.
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR_LARA);
+  });
+
+  test("links to the app in its own tab in place of Nearest", async ({ page, baseURL }) => {
+    // A blank page with content of its own, rather than one served from another address,
+    // since Chromium won't let a page from a public address frame one on localhost.
+    await page.setContent(
+      `<iframe src="${String(baseURL)}?to=SSS" allow="geolocation" title="vtime"></iframe>`,
+    );
+    const app = page.frameLocator("iframe");
+    await expect(app.getByRole("combobox", { name: "To" })).toHaveValue("Southern Cross");
+    const link = app.getByRole("link", { name: "Open vtime in its own tab" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener");
+    await expect(app.getByRole("button", { name: "Nearest station" })).toHaveCount(0);
+    await app.getByRole("combobox", { name: "From" }).click();
+    await expect(app.getByRole("option", { name: /^Nearest station/ })).toHaveCount(0);
+  });
+});
+
+test("isn't replaced by the link when the app has a tab of its own", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Nearest station" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open vtime in its own tab" })).toHaveCount(0);
+});

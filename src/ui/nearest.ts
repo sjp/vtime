@@ -49,6 +49,15 @@ export function canLocate(): boolean {
 }
 
 /**
+ * Whether the page is shown inside another site's frame. GitHub Pages can't send headers
+ * that stop other sites framing the app, so a framing site could allow geolocation in
+ * its frame and trick the user into pressing Nearest. The app doesn't offer it there.
+ */
+export function isFramed(): boolean {
+  return window.top !== window.self;
+}
+
+/**
  * Finds the station nearest the user on `locate()`, choosing it with `choose` if it's
  * within 25 km and otherwise offering it, through `status`, for `chooseFar()` to choose.
  */

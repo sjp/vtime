@@ -46,6 +46,27 @@ export function NearestButton({
 }
 
 /**
+ * Shown in place of the Nearest button when the app is inside another site's frame: a
+ * link that opens the same page in a tab of its own, where finding the nearest station
+ * works. The address is read again on click, so it carries the current search.
+ */
+export function OpenInOwnTab() {
+  return (
+    <a
+      class="nearest-elsewhere"
+      href={location.href}
+      target="_blank"
+      rel="noopener"
+      onClick={(event) => {
+        event.currentTarget.href = location.href;
+      }}
+    >
+      Open vtime in its own tab
+    </a>
+  );
+}
+
+/**
  * What finding the nearest station came to, in a live region that's always there so
  * screen readers announce each change. A station too far away to choose by itself is
  * offered with a button to use it anyway.

@@ -286,3 +286,36 @@ describe("finding the nearest station", () => {
     expect(screen.getAllByRole("option")[0].textContent).not.toContain("Nearest station");
   });
 });
+
+describe("inside another site's frame", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "top", "get").mockReturnValue({} as Window);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    history.replaceState(null, "", "/");
+  });
+
+  test("offers a link to open the app in its own tab instead of Nearest", () => {
+    const geo = mockGeolocation();
+    history.replaceState(null, "", "/?from=LRA");
+    render(<SearchForm timetable={timetable} />);
+    expect(screen.queryByRole("button", { name: "Nearest station" })).toBeNull();
+    const link = screen.getByRole<HTMLAnchorElement>("link", {
+      name: "Open vtime in its own tab",
+    });
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener");
+    history.replaceState(null, "", "/?from=LRA&to=SSS");
+    // Stops the test environment following the link once the app has seen the click.
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+    fireEvent.click(link);
+    expect(link.href).toBe(location.href);
+    fireEvent.click(fromInput());
+    expect(screen.getAllByRole("option")[0].textContent).not.toContain("Nearest station");
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  });
+});
