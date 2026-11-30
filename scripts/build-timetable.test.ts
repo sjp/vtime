@@ -286,6 +286,21 @@ await test("sanity checks fail on duplicate station codes and invalid output", (
   );
 });
 
+await test("sanity checks fail on a train number used twice on one day", () => {
+  const copy = structuredClone(real);
+  const [first, second] = copy.trips.filter((trip) => trip[0] === real.trips[0][0]);
+  second[4] = first[4];
+  assert.deepEqual(
+    sanityCheck(copy, { ...LIMITS, canaries: [] }).filter((problem) =>
+      problem.startsWith("Train "),
+    ),
+    [
+      `Train ${first[4]} runs more than once on 20261130`,
+      `Train ${first[4]} runs more than once on 20261201`,
+    ],
+  );
+});
+
 await test("the command line writes nothing when a sanity check fails", async () => {
   const dir = mkdtempSync(join(tmpdir(), "vtime-build-test-"));
   try {

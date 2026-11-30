@@ -53,6 +53,29 @@ export function runsOn(service: Service, day: string): boolean {
   return service.start <= day && day <= service.end && service.days[weekday] === "1";
 }
 
+/**
+ * Each train number that more than one trip uses on the same service day. The app links
+ * to a trip by its service date and train number, so that pair must name one trip.
+ */
+function repeatedTrainNumbers(timetable: Timetable, services: Map<string, Service>): string[] {
+  const byNumber = new Map<string, Service[]>();
+  for (const [serviceId, , , , trainNo] of timetable.trips) {
+    const service = services.get(serviceId);
+    if (service !== undefined) {
+      byNumber.set(trainNo, [...(byNumber.get(trainNo) ?? []), service]);
+    }
+  }
+  const problems: string[] = [];
+  for (let day = timetable.validFrom; day <= timetable.validTo; day = addDays(day, 1)) {
+    for (const [trainNo, numbered] of byNumber) {
+      if (numbered.length > 1 && numbered.filter((service) => runsOn(service, day)).length > 1) {
+        problems.push(`Train ${trainNo} runs more than once on ${day}`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** Returns a description of every failed check, or an empty list if all pass. */
 export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
   const problems: string[] = [];
@@ -88,6 +111,8 @@ export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
   }
 
   const services = new Map(Object.entries(timetable.services));
+  problems.push(...repeatedTrainNumbers(timetable, services));
+
   const days = Array.from({ length: limits.canaryDays }, (_, i) => addDays(limits.today, i));
   for (const code of limits.canaries) {
     const station = codes.get(code);
