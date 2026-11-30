@@ -102,6 +102,15 @@ interface StopRow {
   parent: string;
 }
 
+/**
+ * A stop_lat or stop_lon value, or NaN if it is blank. Number("") is 0, which would put
+ * the station off the coast of Africa instead of failing the sanity checks.
+ */
+function coordinate(value: string): number {
+  const text = value.trim();
+  return text === "" ? Number.NaN : Number(text);
+}
+
 function readStops(files: FeedFiles): Map<string, StopRow> {
   const stops = new Map<string, StopRow>();
   for (const row of table(files, "stops.txt")) {
@@ -109,8 +118,8 @@ function readStops(files: FeedFiles): Map<string, StopRow> {
     stops.set(id, {
       id,
       name: field(row, "stop_name", "stops.txt"),
-      lat: Number(field(row, "stop_lat", "stops.txt")),
-      lon: Number(field(row, "stop_lon", "stops.txt")),
+      lat: coordinate(field(row, "stop_lat", "stops.txt")),
+      lon: coordinate(field(row, "stop_lon", "stops.txt")),
       isStation: row.location_type?.trim() === "1",
       parent: row.parent_station?.trim() ?? "",
     });
