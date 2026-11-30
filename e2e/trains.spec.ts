@@ -70,3 +70,12 @@ test("says when no direct trains run between two stations", async ({ page }) => 
     ),
   ).toBeVisible();
 });
+
+test("moves focus to the first train when there are no more earlier trains", async ({ page }) => {
+  await page.goto("./?from=SSS&to=LRA&at=2026-11-29T00:30");
+  const earlier = page.getByRole("button", { name: "Earlier trains" });
+  await earlier.focus();
+  await page.keyboard.press("Enter");
+  await expect(earlier).toHaveCount(0);
+  await expect(rows(page).first()).toBeFocused();
+});
