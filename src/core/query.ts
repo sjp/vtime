@@ -3,6 +3,7 @@
 // parameter is optional.
 
 import { addDays, formatLocalDateTime, parseLocalDateTime } from "./time.ts";
+import { TRAIN_NUMBER_PATTERN } from "./timetable.ts";
 
 export type View = "trains" | "board";
 
@@ -15,7 +16,8 @@ export interface TripRef {
   trainNo: string;
 }
 
-const TRIP_PATTERN = /^(\d{8})\.([0-9A-Za-z]+)$/;
+/** A service date and a train number, which TRAIN_NUMBER_PATTERN checks. */
+const TRIP_PATTERN = /^(\d{8})\.(.+)$/;
 
 export interface Query {
   /**
@@ -62,7 +64,7 @@ export function parseQuery(search: string): Query {
     query.view = view;
   }
   // A date that doesn't exist, such as 20261131, doesn't survive a round trip.
-  if (trip !== null && addDays(trip[1], 0) === trip[1]) {
+  if (trip !== null && addDays(trip[1], 0) === trip[1] && TRAIN_NUMBER_PATTERN.test(trip[2])) {
     query.trip = { date: trip[1], trainNo: trip[2] };
   }
   return query;

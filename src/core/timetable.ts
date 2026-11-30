@@ -11,6 +11,12 @@ export const NO_PICKUP = 1;
 /** Stop flag: passengers can't alight here (GTFS drop_off_type = 1). */
 export const NO_DROPOFF = 2;
 
+/**
+ * What a train number may look like. Links name a trip by its service date and train
+ * number ("20261130.8807"), so a train number must fit in that form.
+ */
+export const TRAIN_NUMBER_PATTERN = /^[0-9A-Za-z]+$/;
+
 /** The highest valid flags value: every flag set. */
 const ALL_FLAGS = NO_PICKUP | NO_DROPOFF;
 
