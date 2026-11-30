@@ -49,6 +49,43 @@ test("the app loads the timetable without console errors or CSP violations", asy
   );
 });
 
+test("the page asks for the timetable once, before the app's script has arrived", async ({
+  page,
+}) => {
+  let requests = 0;
+  let appScriptHeld = true;
+  let requestedWhileHeld = false;
+  const requested = { resolve: () => {} };
+  const firstRequest = new Promise<void>((resolve) => {
+    requested.resolve = resolve;
+  });
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/timetable.json")) {
+      requests++;
+      requestedWhileHeld ||= appScriptHeld;
+      requested.resolve();
+    }
+  });
+  // Holds back the app's script until the timetable has been asked for, or for 5 s.
+  await page.route(
+    (url) => /\/assets\/index-[^/]*\.js$/.test(url.pathname),
+    async (route) => {
+      const giveUp = new Promise<void>((resolve) => {
+        setTimeout(resolve, 5_000);
+      });
+      await Promise.race([firstRequest, giveUp]);
+      appScriptHeld = false;
+      await route.fallback();
+    },
+  );
+  await page.goto("./");
+  await expectReady(page);
+  await page.waitForLoadState("networkidle");
+  expect(appScriptHeld, "the app's script was held back").toBe(false);
+  expect(requestedWhileHeld, "timetable requested before the app's script arrived").toBe(true);
+  expect(requests, "timetable requests").toBe(1);
+});
+
 test("the app shows a loading state until the timetable arrives", async ({ page }) => {
   const release = await holdTimetable(page);
   await page.goto("./");
