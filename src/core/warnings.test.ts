@@ -2,7 +2,12 @@ import { describe, expect, test } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import { parseLocalDateTime } from "./time.ts";
 import { parseTimetable, type Service, type Timetable, type Trip } from "./timetable.ts";
-import { medianTripsByWeekday, outsideDataText, warningsFor } from "./warnings.ts";
+import {
+  effectiveLastDate,
+  medianTripsByWeekday,
+  outsideDataText,
+  warningsFor,
+} from "./warnings.ts";
 
 const real = parseTimetable(realJson);
 
@@ -61,7 +66,7 @@ describe("warningsFor on the real feed published 2026-11-27", () => {
 
   test("says there's no data after the last covered date", () => {
     expect(warningsFor(real, "20261202", at("2026-11-30T18:00"))).toEqual([
-      { kind: "after-data", validTo: "20261201" },
+      { kind: "after-data", lastDate: "20261201" },
     ]);
   });
 
@@ -88,7 +93,7 @@ describe("warningsFor on the real feed published 2026-11-27", () => {
 
   test("puts a date outside the data before stale data", () => {
     expect(warningsFor(real, "20261223", at("2026-12-23T08:00"))).toEqual([
-      { kind: "after-data", validTo: "20261201" },
+      { kind: "after-data", lastDate: "20261201" },
       { kind: "stale", days: 24 },
     ]);
   });
@@ -131,8 +136,83 @@ describe("warningsFor a date with fewer trains than usual", () => {
   test("doesn't also warn of few trains on a date outside the data", () => {
     const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 5, removed: "20270309" });
     expect(warningsFor(timetable, "20270329", at("2027-03-09T08:00"))).toEqual([
-      { kind: "after-data", validTo: "20270328" },
+      { kind: "after-data", lastDate: "20270328" },
     ]);
+  });
+});
+
+/**
+ * A timetable whose main services run 12 weeks from Monday 2027-01-04 to Sunday
+ * 2027-03-28, 10 trips each weekday and 4 each weekend day, with the weekday service
+ * removed on Tuesday 2027-01-26. One more service runs a single trip every day until
+ * 2027-12-31, so the data nominally covers the whole year.
+ */
+function longRunningTimetable(): Timetable {
+  const service = (days: string, end: string, remove: string[]): Service => ({
+    days,
+    start: "20270104",
+    end,
+    add: [],
+    remove,
+  });
+  const trips = (serviceId: string, count: number): Trip[] =>
+    Array.from({ length: count }, (_, n) => [serviceId, 0, 0, "Somewhere", String(n), []]);
+  return {
+    ...real,
+    generated: "2027-01-03T13:30:00.000Z",
+    validFrom: "20270104",
+    validTo: "20271231",
+    services: {
+      WK: service("1111100", "20270328", ["20270126"]),
+      WE: service("0000011", "20270328", []),
+      LONG: service("1111111", "20271231", []),
+    },
+    trips: [...trips("WK", 10), ...trips("WE", 4), ...trips("LONG", 1)],
+  };
+}
+
+describe("warningsFor with one service running long after the rest", () => {
+  test("takes the medians over the first eight weeks", () => {
+    expect(medianTripsByWeekday(longRunningTimetable())).toEqual([11, 11, 11, 11, 11, 5, 5]);
+  });
+
+  test("leaves near-empty dates out of the medians", () => {
+    // The main services end after four weeks, so the second half of the eight-week window
+    // has a single trip a day, under a tenth of the busiest date's 11.
+    const timetable = longRunningTimetable();
+    timetable.services.WK = { ...timetable.services.WK, end: "20270131" };
+    timetable.services.WE = { ...timetable.services.WE, end: "20270131" };
+    expect(medianTripsByWeekday(timetable)).toEqual([11, 11, 11, 11, 11, 5, 5]);
+    expect(effectiveLastDate(timetable)).toBe("20270131");
+  });
+
+  test("still flags a holiday with fewer trains than usual", () => {
+    expect(warningsFor(longRunningTimetable(), "20270126", at("2027-01-20T08:00"))).toEqual([
+      { kind: "few-trains", date: "20270126" },
+    ]);
+  });
+
+  test("says there's no data after the main services end", () => {
+    const timetable = longRunningTimetable();
+    expect(effectiveLastDate(timetable)).toBe("20270328");
+    expect(warningsFor(timetable, "20270328", at("2027-01-20T08:00"))).toEqual([]);
+    expect(warningsFor(timetable, "20270329", at("2027-01-20T08:00"))).toEqual([
+      { kind: "after-data", lastDate: "20270328" },
+    ]);
+  });
+
+  test("keeps the nominal last date for the date picker", () => {
+    const timetable = longRunningTimetable();
+    expect(outsideDataText(timetable, "20270329")).toBeUndefined();
+    expect(outsideDataText(timetable, "20280101")).toBe("No timetable data after Fri 31 Dec 2027.");
+  });
+});
+
+describe("effectiveLastDate", () => {
+  test("is the last covered date when every service ends together", () => {
+    expect(effectiveLastDate(real)).toBe(real.validTo);
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 5, removed: "20270309" });
+    expect(effectiveLastDate(timetable)).toBe("20270328");
   });
 });
 

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { formatDay, melbourneParts } from "../core/time.ts";
 import type { Timetable } from "../core/timetable.ts";
-import { outsideDataText, warningsFor, type Warning } from "../core/warnings.ts";
+import { noDataText, warningsFor, type Warning } from "../core/warnings.ts";
 import { timetableState } from "./data/timetable.ts";
 import { at, now } from "./state.ts";
 
@@ -14,7 +14,7 @@ export function VlineLink() {
   );
 }
 
-function message(timetable: Timetable, warning: Warning, date: string): ComponentChildren {
+function message(warning: Warning): ComponentChildren {
   if (warning.kind === "stale") {
     return `Timetable data last updated ${String(warning.days)} days ago; it may be out of date.`;
   }
@@ -26,7 +26,10 @@ function message(timetable: Timetable, warning: Warning, date: string): Componen
       </>
     );
   }
-  return outsideDataText(timetable, date);
+  if (warning.kind === "after-data") {
+    return noDataText("after", warning.lastDate);
+  }
+  return noDataText("before", warning.validFrom);
 }
 
 /**
@@ -51,7 +54,7 @@ export function Warnings({ timetable, active }: { timetable: Timetable; active: 
     <div class="warnings" aria-live="polite">
       {warnings.map((warning) => (
         <p key={warning.kind} class="warning">
-          {message(timetable, warning, date)}
+          {message(warning)}
         </p>
       ))}
       {unchecked && (
