@@ -96,6 +96,35 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
           retention-days: 14
+      # Pages replaces the whole site on each deploy, but a browser can hold an index.html
+      # from the previous deploy for up to 10 minutes and then ask for its hashed bundles.
+      # So each deploy also serves the bundles of the two deploys before it: two, so that
+      # the live site's bundles survive one deploy that built but then failed to go live.
+      # The cache holds only those two sets, so it doesn't grow.
+      - name: Restore the bundles of earlier deploys
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages-assets
+          key: pages-assets-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pages-assets-
+      - name: Add the bundles of earlier deploys
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p pages-assets/older pages-assets/latest merged-assets
+          # This deploy's files are copied last, so they win over any older file of the same name.
+          cp -R pages-assets/older/. pages-assets/latest/. dist/assets/. merged-assets
+          rm -rf pages-assets/older
+          mv pages-assets/latest pages-assets/older
+          cp -R dist/assets pages-assets/latest
+          rm -rf dist/assets
+          mv merged-assets dist/assets
+      - name: Save this deploy's bundles for later deploys
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages-assets
+          key: pages-assets-${{ github.run_id }}-${{ github.run_attempt }}
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
