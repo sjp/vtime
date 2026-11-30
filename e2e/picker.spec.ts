@@ -17,7 +17,8 @@ test.describe("with a keyboard", () => {
     await expect(from).toHaveValue("Southern Cross");
     await expect(from).toHaveAttribute("aria-expanded", "false");
     await expect(page).toHaveURL(/\?from=SSS$/);
-    // Past the clear button and the swap button.
+    // Past the clear button, the Nearest button and the swap button.
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
