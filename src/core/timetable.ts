@@ -248,6 +248,9 @@ function checkServices(value: unknown): Record<string, unknown> {
  */
 function checkStops(value: unknown, stationCount: number, path: string): void {
   const stops = array(value, path);
+  if (stops.length < 2) {
+    fail(path, "expected at least 2 stops");
+  }
   let previous = 0;
   for (let j = 0; j < stops.length; j++) {
     const stop: unknown = stops[j];

@@ -149,6 +149,23 @@ describe("parseTimetable", () => {
     ).toBe("trips[0][5][1][1]");
   });
 
+  test("rejects a trip with fewer than 2 stops", () => {
+    expect(
+      errorPath(() =>
+        parseChanged((json) => {
+          json.trips[0][5].pop();
+        }),
+      ),
+    ).toBe("trips[0][5]");
+    expect(
+      errorPath(() =>
+        parseChanged((json) => {
+          json.trips[0][5] = [];
+        }),
+      ),
+    ).toBe("trips[0][5]");
+  });
+
   test("accepts times past midnight on the service day", () => {
     const timetable = parseChanged((json) => {
       json.trips[0][5][0] = [0, 1430, 1430, 0];
