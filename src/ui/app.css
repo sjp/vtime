@@ -432,6 +432,28 @@ input::placeholder {
   outline-color: var(--fg);
 }
 
+/* Forced colours (such as Windows High Contrast) replace backgrounds and turn every
+   border the text colour, which would leave the chosen tab and the active option looking
+   like the rest. System colours mark them instead. */
+@media (forced-colors: active) {
+  .tabs [role="tab"][aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    outline-color: HighlightText;
+  }
+
+  .combobox-option {
+    border-left-color: Canvas;
+  }
+
+  .combobox-option[aria-selected="true"] {
+    border-left-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .view-panel {
   padding-top: 1rem;
 }

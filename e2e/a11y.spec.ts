@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./guard.ts";
 
 test.skip(
@@ -185,3 +185,45 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   });
 }
+
+test.describe("in forced colours", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+  });
+
+  /** The computed values of `properties` on the element `locator` finds. */
+  function styles(locator: Locator, properties: string[]) {
+    return locator.evaluate((element, names) => {
+      const style = getComputedStyle(element);
+      return names.map((name) => style.getPropertyValue(name));
+    }, properties);
+  }
+
+  test("the selected tab looks different from the other", async ({ page }) => {
+    await page.goto("./?from=SSS&to=LRA");
+    const trains = page.getByRole("tab", { name: "Trains" });
+    const board = page.getByRole("tab", { name: "Board" });
+    await expect(trains).toHaveAttribute("aria-selected", "true");
+    const properties = ["background-color", "color"];
+    const selected = await styles(trains, properties);
+    const other = await styles(board, properties);
+    expect(selected[0]).not.toBe(other[0]);
+    expect(selected[1]).not.toBe(other[1]);
+  });
+
+  test("the active station option looks different from the others", async ({ page }) => {
+    await page.goto("./");
+    const from = page.getByRole("combobox", { name: "From" });
+    await from.fill("geelong");
+    const active = page.locator('[role="option"][aria-selected="true"]');
+    const other = page.locator('[role="option"][aria-selected="false"]').first();
+    await expect(active).toHaveCount(1);
+    await expect(other).toBeVisible();
+    const properties = ["border-left-color", "outline-style"];
+    const activeStyles = await styles(active, properties);
+    const otherStyles = await styles(other, properties);
+    expect(activeStyles[0]).not.toBe(otherStyles[0]);
+    expect(activeStyles[1]).toBe("solid");
+    expect(otherStyles[1]).toBe("none");
+  });
+});
