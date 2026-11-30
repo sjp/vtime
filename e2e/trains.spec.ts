@@ -1,0 +1,72 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./guard.ts";
+
+const MINUTE = 60_000;
+
+/** The train rows in the Trains view, in the order shown. */
+function rows(page: Page) {
+  return page.getByRole("listitem").filter({ has: page.locator(".journey") });
+}
+
+test("lists the next trains, then later ones past midnight under the next day", async ({
+  page,
+}) => {
+  await page.goto("./?from=SSS&to=LRA");
+  await expect(rows(page)).toHaveCount(8);
+  await expect(rows(page).first()).toContainText("18:12");
+  await expect(rows(page).first()).toContainText("Waurn Ponds");
+  // The clock runs on from 18:00, so the countdown may already have rounded down.
+  await expect(rows(page).first()).toContainText(/in 1[12] min/);
+  await page.getByRole("button", { name: "Later trains" }).click();
+  await expect(rows(page)).toHaveCount(16);
+  await expect(rows(page).filter({ hasText: "23:30" })).toContainText("arr Lara 00:20+1");
+  const nextDay = page.locator(".day").filter({
+    has: page.getByRole("heading", { name: "Tue 1 Dec" }),
+  });
+  await expect(nextDay.locator(".journey-time").nth(0)).toHaveText("00:15");
+  await expect(nextDay.locator(".journey-time").nth(1)).toHaveText("01:15");
+});
+
+test("lists the Warrnambool train to Geelong, but not to Lara, where it doesn't stop", async ({
+  page,
+}) => {
+  await page.goto("./?from=SSS&to=GEL");
+  const warrnambool = rows(page).filter({ hasText: "#8869" });
+  await expect(warrnambool).toContainText("19:25");
+  await expect(warrnambool).toContainText("Warrnambool");
+  await page.goto("./?from=SSS&to=LRA");
+  await expect(rows(page)).toHaveCount(8);
+  await expect(rows(page).filter({ hasText: "#8869" })).toHaveCount(0);
+});
+
+test("marks a train departed once it leaves, then drops it two minutes later", async ({ page }) => {
+  await page.goto("./?from=SSS&to=LRA");
+  await expect(rows(page).first()).toContainText("18:12");
+  await page.clock.runFor(13 * MINUTE);
+  await expect(rows(page).first()).toContainText("departed");
+  await expect(rows(page).first()).toContainText("18:12");
+  await page.clock.runFor(2 * MINUTE);
+  await expect(rows(page).first()).toContainText("18:31");
+  await expect(rows(page)).toHaveCount(8);
+});
+
+test("lists trains from a chosen date and time, and goes back to now", async ({ page }) => {
+  await page.goto("./?from=SSS&to=LRA");
+  await page.getByRole("button", { name: "Departing: Now" }).click();
+  await page.getByLabel("Depart after").fill("2026-12-01T07:00");
+  await expect(page).toHaveURL(/\?from=SSS&to=LRA&at=2026-12-01T07:00$/);
+  await expect(rows(page).first()).toContainText("07:05");
+  await expect(page.locator(".journey-countdown")).toHaveCount(0);
+  await page.getByRole("button", { name: "Now", exact: true }).click();
+  await expect(page).toHaveURL(/\?from=SSS&to=LRA$/);
+  await expect(rows(page).first()).toContainText("18:12");
+});
+
+test("says when no direct trains run between two stations", async ({ page }) => {
+  await page.goto("./?from=LRA&to=WBL");
+  await expect(
+    page.getByText(
+      "No direct V/Line trains between Lara and Warrnambool. You may need to change trains.",
+    ),
+  ).toBeVisible();
+});

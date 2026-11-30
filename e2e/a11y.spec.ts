@@ -43,6 +43,30 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectAccessible(page);
     });
 
+    test("a list of trains, with a departed one, a day heading and the time field open, has no accessibility violations", async ({
+      page,
+    }) => {
+      await page.goto("./?from=SSS&to=LRA");
+      await page.getByRole("button", { name: "Later trains" }).click();
+      await expect(page.getByRole("heading", { name: "Tue 1 Dec" })).toBeVisible();
+      await page.clock.runFor(13 * 60_000);
+      await expect(page.getByText("departed")).toBeVisible();
+      await page.getByRole("button", { name: "Departing: Now" }).click();
+      await expect(page.getByLabel("Depart after")).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test("the empty states of the Trains view have no accessibility violations", async ({
+      page,
+    }) => {
+      await page.goto("./?from=SSS");
+      await expect(page.getByText("Choose where you're travelling from and to.")).toBeVisible();
+      await expectAccessible(page);
+      await page.goto("./?from=LRA&to=WBL");
+      await expect(page.getByText(/No direct V\/Line trains/)).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test("an open station list, with a match marked and a station disabled, has no accessibility violations", async ({
       page,
     }) => {
