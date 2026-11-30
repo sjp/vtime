@@ -55,6 +55,14 @@ first stop and set-down only (`pickup_type` 1) at its last.
 - Northgate → Southport on Sunday 2027-04-04: 9008 and 9009 (9009 from the Sunday
   service day itself, departing at 25:10, which is 01:10 AEST on Monday the 5th).
 
+## Timetable
+
+`timetable.json` is this feed built into the app's timetable format by
+`npm run timetable:fixture`, treating 2027-03-29 as the build date. Station names lose
+their trailing `Railway Station` or `Station`, so train 9005's headsign becomes
+`Northgate`. Rebuild it whenever the feed files or the build script change; CI fails if
+the committed copy is out of date.
+
 ## Licence
 
 Written by hand for this project's tests; it contains no third-party data.

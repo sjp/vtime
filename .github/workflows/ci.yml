@@ -29,6 +29,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # The committed fixture timetables must match what the build script makes of their feeds.
+      - name: Check the fixture timetables are up to date
+        run: |
+          npm run timetable:fixture
+          git diff --exit-code -- scripts/fixtures
       - run: npm test
       # Absolute addresses for link previews.
       - run: npm run build

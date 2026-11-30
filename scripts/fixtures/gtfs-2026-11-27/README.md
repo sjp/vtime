@@ -37,6 +37,13 @@ which match V/Line's own journey planner:
   8799 at 19:33 and 8803 at 19:55. Train 8869 doesn't stop at Lara, so it must not
   appear in the Lara search.
 
+## Timetable
+
+`timetable.json` is this feed built into the app's timetable format by
+`npm run timetable:fixture`, which records the feed's `Last-Modified` above and treats
+2026-11-29 as the build date. Rebuild it whenever the feed files or the build script
+change; CI fails if the committed copy is out of date.
+
 ## Regenerating
 
 Download and extract the feed somewhere outside the repository (the outer archive is

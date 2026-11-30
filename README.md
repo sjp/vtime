@@ -17,6 +17,8 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
   into `public/timetable.json` (not committed) for the dev server. It refuses to write a
   timetable that fails its sanity checks. Its options, such as building from a local
   feed, are described at the top of `scripts/build-timetable.ts`.
+- `npm run timetable:fixture` rebuilds `timetable.json` in each GTFS test fixture under
+  `scripts/fixtures/`. CI fails if the committed copies are out of date.
 
 ## Licence
 
