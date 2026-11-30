@@ -1,5 +1,6 @@
 import type { StationIndex } from "../core/stationIndex.ts";
 import type { Timetable } from "../core/timetable.ts";
+import { BoardView } from "./BoardView.tsx";
 import { loadTimetable, timetableState } from "./data/timetable.ts";
 import { LoadError, LoadingSkeleton } from "./LoadStatus.tsx";
 import { Recents } from "./Recents.tsx";
@@ -54,17 +55,14 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
         {showRecents && <Recents stations={timetable.stations} index={index} />}
       </div>
       <ViewTabs>
-        {view.value === "trains" ? <TrainsView timetable={timetable} index={index} /> : <Hint />}
+        {view.value === "trains" ? (
+          <TrainsView timetable={timetable} index={index} />
+        ) : (
+          <BoardView timetable={timetable} index={index} />
+        )}
       </ViewTabs>
     </>
   );
-}
-
-/** Until the Board lists departures, says what it needs: a station to list them from. */
-function Hint() {
-  return from.value === undefined ? (
-    <p class="hint">Choose a station to see every train leaving it.</p>
-  ) : null;
 }
 
 /** A problem with the address, such as a station code the timetable doesn't have. */

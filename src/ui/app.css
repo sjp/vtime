@@ -615,6 +615,22 @@ input::placeholder {
   vertical-align: super;
 }
 
+/* On the board, a tick or a cross before the time says whether the train goes to the
+   destination; the text below says the same in words. */
+.journey.marked {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark time terminal countdown"
+    ". . detail train";
+}
+
+.journey-mark {
+  grid-area: mark;
+  color: var(--accent);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
 /* A train that has just left, dimmed with a muted colour that still meets AA rather
    than with opacity. */
 .journey.departed .journey-time,
@@ -622,6 +638,28 @@ input::placeholder {
 .journey.departed .journey-countdown {
   color: var(--muted);
   font-weight: normal;
+}
+
+/* A train on the board that doesn't go to the destination, dimmed the same way. */
+.journey.dimmed .journey-mark,
+.journey.dimmed .journey-time,
+.journey.dimmed .journey-terminal,
+.journey.dimmed .journey-countdown {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+/* The board's toggle to list only the trains that go to the destination. Filled when
+   on, with a tick, so its state shows by more than colour. */
+.filter {
+  margin-bottom: 0.75rem;
+  border-radius: 999px;
+}
+
+.filter[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
 }
 
 .more {
