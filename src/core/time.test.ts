@@ -4,6 +4,7 @@ import {
   dayOffset,
   formatClock,
   formatCountdown,
+  formatLocalDateTime,
   isDeviceInMelbourneZone,
   melbourneParts,
   parseLocalDateTime,
@@ -217,6 +218,20 @@ describe.each(ZONES)("with the device in $zone", ({ zone, gmt, melbourne }) => {
       "26-11-30T18:00",
     ])("rejects %j", (text) => {
       expect(parseLocalDateTime(text)).toBeUndefined();
+    });
+  });
+
+  describe("formatLocalDateTime", () => {
+    test("writes an instant's Melbourne date and time, dropping seconds", () => {
+      expect(formatLocalDateTime(TEST_TIME)).toBe("2026-11-30T18:00");
+      expect(formatLocalDateTime(TEST_TIME + 59_999)).toBe("2026-11-30T18:00");
+      expect(formatLocalDateTime(Date.UTC(2026, 6, 1, 0, 30))).toBe("2026-07-01T10:30");
+    });
+
+    test("round-trips through parseLocalDateTime, across daylight saving changes", () => {
+      for (const text of ["2026-10-04T01:59", "2026-10-04T03:00", "2027-04-04T02:30"]) {
+        expect(formatLocalDateTime(parseLocalDateTime(text) ?? Number.NaN)).toBe(text);
+      }
     });
   });
 });

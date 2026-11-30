@@ -199,6 +199,16 @@ export function parseLocalDateTime(text: string): number | undefined {
 }
 
 /**
+ * The Melbourne date and time of an instant written "YYYY-MM-DDTHH:MM", the form
+ * parseLocalDateTime reads, as in the `at` URL parameter and a datetime-local input.
+ * Seconds are dropped.
+ */
+export function formatLocalDateTime(instant: number): string {
+  const wall = wallTime(instant);
+  return `${String(wall.year).padStart(4, "0")}-${pad2(wall.month)}-${pad2(wall.day)}T${pad2(wall.hour)}:${pad2(wall.minute)}`;
+}
+
+/**
  * Whether the device's own time zone is Melbourne's. The app labels times "Melbourne time"
  * only when it isn't, as times shown in another zone's terms would otherwise mislead.
  */
