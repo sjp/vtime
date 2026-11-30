@@ -16,7 +16,7 @@ const MAX_DAYS = 7;
  * For each station index, the indexes of every trip that stops there, in timetable
  * order, so a search reads only the trips that call at its origin.
  */
-type StationTrips = readonly (readonly number[])[];
+export type StationTrips = readonly (readonly number[])[];
 
 /** One train you can catch from one station to another. */
 export interface Journey {
@@ -59,15 +59,19 @@ interface SearchResult {
   later: Journey[];
 }
 
-/** A match before its day offsets are worked out, which only the returned few need. */
-interface Candidate {
+/** What the search window needs of each result: when it departs and how to break ties. */
+export interface Departure {
   dep: number;
-  arr: number;
+  trainNo: string;
   tripIdx: number;
+}
+
+/** A match before its day offsets are worked out, which only the returned few need. */
+interface Candidate extends Departure {
+  arr: number;
   serviceDate: string;
   boardIdx: number;
   alightIdx: number;
-  trainNo: string;
 }
 
 const latestDepartures = new WeakMap<Timetable, number>();
@@ -103,11 +107,6 @@ function latestDeparture(timetable: Timetable): number {
 }
 
 const trainOrder = new Intl.Collator("en", { numeric: true });
-
-/** Departure order, then train number, then timetable order, so ties sort the same way every time. */
-function compareCandidates(a: Candidate, b: Candidate): number {
-  return a.dep - b.dep || trainOrder.compare(a.trainNo, b.trainNo) || a.tripIdx - b.tripIdx;
-}
 
 /** Every trip on one service day that you can board at `from` and leave at `to`. */
 function collect(
@@ -182,33 +181,31 @@ function toJourney(timetable: Timetable, startDate: string, candidate: Candidate
   };
 }
 
+/** Departure order, then train number, then timetable order, so ties sort the same way every time. */
+function compareDepartures(a: Departure, b: Departure): number {
+  return a.dep - b.dep || trainOrder.compare(a.trainNo, b.trainNo) || a.tripIdx - b.tripIdx;
+}
+
 /**
- * The direct trains from station `from` to station `to` (indexes into
- * Timetable.stations) departing around the instant `start`: up to `after` departing at or
- * after it and up to `before` departing earlier. It starts with the service days of and
- * before start's Melbourne date, then looks further ahead or back, a day at a time and
- * no more than a week, until it has enough results or runs off the end of the feed.
- * `stationTrips` comes from tripsByStation. A search from a station to itself finds
- * nothing.
+ * Up to `after` departures at or after the instant `start` and up to `before` departing
+ * earlier, gathered by calling `collectDay` for one service day at a time. It starts with
+ * the service days of and before start's Melbourne date, then looks further ahead or
+ * back, a day at a time and no more than a week, until it has enough results or runs off
+ * the end of the feed. Both lists are in departure order.
  */
-export function searchJourneys(
+export function searchWindow<T extends Departure>(
   timetable: Timetable,
-  stationTrips: StationTrips,
-  from: number,
-  to: number,
   start: number,
   options: SearchOptions,
-): SearchResult {
+  collectDay: (serviceDate: string) => T[],
+): { earlier: T[]; later: T[] } {
   const { after, before } = options;
-  if (from === to) {
-    return { earlier: [], later: [] };
-  }
   const startDate = melbourneParts(start).date;
-  const earlier: Candidate[] = [];
-  const later: Candidate[] = [];
+  const earlier: T[] = [];
+  const later: T[] = [];
   const add = (serviceDate: string) => {
-    for (const candidate of collect(timetable, stationTrips, from, to, serviceDate)) {
-      (candidate.dep < start ? earlier : later).push(candidate);
+    for (const found of collectDay(serviceDate)) {
+      (found.dep < start ? earlier : later).push(found);
     }
   };
 
@@ -222,7 +219,7 @@ export function searchJourneys(
   // or reorder the results.
   const lastDay = addDays(startDate, MAX_DAYS);
   for (;;) {
-    later.sort(compareCandidates);
+    later.sort(compareDepartures);
     const next = addDays(last, 1);
     const settled =
       after <= 0 || (later.length >= after && later[after - 1].dep < serviceInstant(next, 0));
@@ -238,7 +235,7 @@ export function searchJourneys(
   const latest = latestDeparture(timetable);
   const firstDay = addDays(startDate, -MAX_DAYS);
   for (;;) {
-    earlier.sort(compareCandidates);
+    earlier.sort(compareDepartures);
     const previous = addDays(first, -1);
     const settled =
       before <= 0 ||
@@ -251,10 +248,35 @@ export function searchJourneys(
     add(first);
   }
 
+  return {
+    earlier: before > 0 ? earlier.slice(-before) : [],
+    later: later.slice(0, Math.max(after, 0)),
+  };
+}
+
+/**
+ * The direct trains from station `from` to station `to` (indexes into
+ * Timetable.stations) departing around the instant `start`: up to `after` departing at or
+ * after it and up to `before` departing earlier, searched as searchWindow describes.
+ * `stationTrips` comes from tripsByStation. A search from a station to itself finds
+ * nothing.
+ */
+export function searchJourneys(
+  timetable: Timetable,
+  stationTrips: StationTrips,
+  from: number,
+  to: number,
+  start: number,
+  options: SearchOptions,
+): SearchResult {
+  if (from === to) {
+    return { earlier: [], later: [] };
+  }
+  const startDate = melbourneParts(start).date;
+  const { earlier, later } = searchWindow(timetable, start, options, (serviceDate) =>
+    collect(timetable, stationTrips, from, to, serviceDate),
+  );
   const toJourneys = (candidates: Candidate[]) =>
     candidates.map((candidate) => toJourney(timetable, startDate, candidate));
-  return {
-    earlier: before > 0 ? toJourneys(earlier.slice(-before)) : [],
-    later: toJourneys(later.slice(0, Math.max(after, 0))),
-  };
+  return { earlier: toJourneys(earlier), later: toJourneys(later) };
 }
