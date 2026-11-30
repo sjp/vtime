@@ -7,7 +7,17 @@ import { alightIndex, boardIndex } from "./ride.ts";
 import { searchWindow, type Departure, type SearchOptions } from "./searchWindow.ts";
 import type { StationTrips } from "./stationIndex.ts";
 import { dayOffset, melbourneParts, serviceInstant } from "./time.ts";
-import type { Timetable } from "./timetable.ts";
+import {
+  stopArr,
+  stopDep,
+  stopStation,
+  tripDirection,
+  tripHeadsign,
+  tripService,
+  tripStops,
+  tripTrainNo,
+  type Timetable,
+} from "./timetable.ts";
 
 const MINUTE = 60_000;
 
@@ -74,10 +84,10 @@ function directionsBetween(
   const directions = new Set<number>();
   for (const tripIdx of stationTrips[from]) {
     const trip = timetable.trips[tripIdx];
-    const stops = trip[5];
+    const stops = tripStops(trip);
     const boardIdx = boardIndex(stops, from);
     if (boardIdx >= 0 && alightIndex(stops, to, boardIdx) >= 0) {
-      directions.add(trip[2]);
+      directions.add(tripDirection(trip));
     }
   }
   return directions;
@@ -92,19 +102,19 @@ function whyNot(
   directions: ReadonlySet<number>,
 ): BoardMatch["kind"] {
   const trip = timetable.trips[tripIdx];
-  const stops = trip[5];
+  const stops = tripStops(trip);
   for (let j = boardIdx + 1; j < stops.length; j++) {
-    if (stops[j][0] === to) {
+    if (stopStation(stops[j]) === to) {
       return "set-down-restricted";
     }
   }
   for (let j = 0; j < boardIdx; j++) {
-    if (stops[j][0] === to) {
+    if (stopStation(stops[j]) === to) {
       return "wrong-way";
     }
   }
   // Only when every train that goes there runs one way can the direction say anything.
-  if (directions.size === 1 && !directions.has(trip[2])) {
+  if (directions.size === 1 && !directions.has(tripDirection(trip))) {
     return "wrong-way";
   }
   return "no-stop";
@@ -131,10 +141,10 @@ function collect(
   const base = serviceInstant(serviceDate, 0);
   for (const tripIdx of stationTrips[from]) {
     const trip = timetable.trips[tripIdx];
-    if (!services.has(trip[0])) {
+    if (!services.has(tripService(trip))) {
       continue;
     }
-    const stops = trip[5];
+    const stops = tripStops(trip);
     const boardIdx = boardIndex(stops, from);
     // A train that ends here isn't a departure.
     if (boardIdx < 0 || boardIdx === stops.length - 1) {
@@ -151,13 +161,13 @@ function collect(
       kind = whyNot(timetable, tripIdx, boardIdx, to, directions);
     }
     found.push({
-      dep: base + stops[boardIdx][2] * MINUTE,
-      arr: alightIdx < 0 ? 0 : base + stops[alightIdx][1] * MINUTE,
+      dep: base + stopDep(stops[boardIdx]) * MINUTE,
+      arr: alightIdx < 0 ? 0 : base + stopArr(stops[alightIdx]) * MINUTE,
       tripIdx,
       serviceDate,
       boardIdx,
       alightIdx,
-      trainNo: trip[4],
+      trainNo: tripTrainNo(trip),
       kind,
     });
   }
@@ -177,7 +187,7 @@ function toRow(timetable: Timetable, startDate: string, candidate: BoardCandidat
   return {
     dep: candidate.dep,
     depDayOffset: dayOffset(candidate.dep, startDate),
-    terminal: timetable.trips[candidate.tripIdx][3],
+    terminal: tripHeadsign(timetable.trips[candidate.tripIdx]),
     trainNo: candidate.trainNo,
     tripIdx: candidate.tripIdx,
     serviceDate: candidate.serviceDate,

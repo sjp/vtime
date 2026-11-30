@@ -2,7 +2,7 @@
 // calendar_dates.txt: a service runs on the weekdays its calendar row marks, between its
 // start and end dates inclusive, plus any added dates and minus any removed ones.
 
-import type { Timetable } from "./timetable.ts";
+import { tripService, type Timetable } from "./timetable.ts";
 import { weekdayOf } from "./time.ts";
 
 /**
@@ -69,7 +69,8 @@ function tripsPerService(timetable: Timetable): Map<string, number> {
   let counts = tripCounts.get(timetable);
   if (counts === undefined) {
     counts = new Map();
-    for (const [serviceId] of timetable.trips) {
+    for (const trip of timetable.trips) {
+      const serviceId = tripService(trip);
       counts.set(serviceId, (counts.get(serviceId) ?? 0) + 1);
     }
     tripCounts.set(timetable, counts);

@@ -1,7 +1,7 @@
 // Lookups built once when the timetable loads, so searches and the station picker don't
 // scan the whole timetable each time.
 
-import type { Timetable } from "./timetable.ts";
+import { stopStation, tripStops, type Timetable } from "./timetable.ts";
 
 /**
  * For each station index, the indexes of every trip that stops there, in timetable
@@ -24,11 +24,12 @@ export function buildIndex(timetable: Timetable): StationIndex {
   const last = new Int32Array(stationCount).fill(-1);
   const { trips } = timetable;
   for (let t = 0; t < trips.length; t++) {
-    for (const stop of trips[t][5]) {
+    for (const stop of tripStops(trips[t])) {
       // A trip that called at a station twice would otherwise be listed twice.
-      if (last[stop[0]] !== t) {
-        last[stop[0]] = t;
-        counts[stop[0]]++;
+      const station = stopStation(stop);
+      if (last[station] !== t) {
+        last[station] = t;
+        counts[station]++;
       }
     }
   }
@@ -36,8 +37,8 @@ export function buildIndex(timetable: Timetable): StationIndex {
   const filled = new Uint32Array(stationCount);
   last.fill(-1);
   for (let t = 0; t < trips.length; t++) {
-    for (const stop of trips[t][5]) {
-      const station = stop[0];
+    for (const stop of tripStops(trips[t])) {
+      const station = stopStation(stop);
       if (last[station] !== t) {
         last[station] = t;
         stationTrips[station][filled[station]++] = t;

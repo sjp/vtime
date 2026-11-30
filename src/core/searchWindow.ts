@@ -4,7 +4,7 @@
 // morning's departures.
 
 import { addDays, melbourneParts, serviceInstant } from "./time.ts";
-import type { Timetable } from "./timetable.ts";
+import { stopDep, tripStops, type Timetable } from "./timetable.ts";
 
 /** How many service days either side of the start date a search looks at, at most. */
 const MAX_DAYS = 7;
@@ -31,8 +31,8 @@ function latestDeparture(timetable: Timetable): number {
   if (latest === undefined) {
     latest = 0;
     for (const trip of timetable.trips) {
-      for (const stop of trip[5]) {
-        latest = Math.max(latest, stop[2]);
+      for (const stop of tripStops(trip)) {
+        latest = Math.max(latest, stopDep(stop));
       }
     }
     latestDepartures.set(timetable, latest);

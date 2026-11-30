@@ -4,7 +4,20 @@
 import { activeServices } from "./calendar.ts";
 import { alightIndex, boardIndex } from "./ride.ts";
 import { dayOffset, serviceInstant } from "./time.ts";
-import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
+import {
+  NO_DROPOFF,
+  NO_PICKUP,
+  stopArr,
+  stopDep,
+  stopFlags,
+  stopStation,
+  tripHeadsign,
+  tripRoute,
+  tripService,
+  tripStops,
+  tripTrainNo,
+  type Timetable,
+} from "./timetable.ts";
 
 const MINUTE = 60_000;
 
@@ -60,15 +73,16 @@ export function stoppingPattern(
   fromIdx = 0,
   { alightIdx, relativeToDate = serviceDate }: PatternOptions = {},
 ): StoppingPattern {
-  const [, routeIdx, , headsign, trainNo, tripStops] = timetable.trips[tripIdx];
-  const route = timetable.routes[routeIdx];
+  const trip = timetable.trips[tripIdx];
+  const route = timetable.routes[tripRoute(trip)];
   const base = serviceInstant(serviceDate, 0);
-  const stops = tripStops.map(([station, arrMin, depMin, flags], i): PatternStop => {
-    const arr = base + arrMin * MINUTE;
+  const stops = tripStops(trip).map((stop, i): PatternStop => {
+    const arr = base + stopArr(stop) * MINUTE;
+    const flags = stopFlags(stop);
     return {
-      station,
+      station: stopStation(stop),
       arr,
-      dep: base + depMin * MINUTE,
+      dep: base + stopDep(stop) * MINUTE,
       dayOffset: dayOffset(arr, relativeToDate),
       pickup: (flags & NO_PICKUP) === 0,
       dropOff: (flags & NO_DROPOFF) === 0,
@@ -78,8 +92,8 @@ export function stoppingPattern(
     };
   });
   return {
-    terminal: headsign,
-    trainNo,
+    terminal: tripHeadsign(trip),
+    trainNo: tripTrainNo(trip),
     routeName: route.name,
     line: timetable.lines[route.line],
     stops,
@@ -98,7 +112,7 @@ export function findTrip(
 ): number | undefined {
   const active = activeServices(timetable, serviceDate);
   const found = timetable.trips.findIndex(
-    ([serviceId, , , , number]) => number === trainNo && active.has(serviceId),
+    (trip) => tripTrainNo(trip) === trainNo && active.has(tripService(trip)),
   );
   return found === -1 ? undefined : found;
 }
@@ -116,7 +130,7 @@ export function rideOn(
   from: number | undefined,
   to: number | undefined,
 ): { boardIdx: number; alightIdx?: number } {
-  const stops = timetable.trips[tripIdx][5];
+  const stops = tripStops(timetable.trips[tripIdx]);
   const boardIdx = from === undefined ? -1 : boardIndex(stops, from);
   const alightIdx = boardIdx < 0 || to === undefined ? -1 : alightIndex(stops, to, boardIdx);
   return alightIdx < 0 ? { boardIdx } : { boardIdx, alightIdx };
