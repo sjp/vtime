@@ -8,7 +8,8 @@ const CI = process.env["CI"] !== undefined;
  * it the app is built into its own folder, so a test run never replaces `dist/`.
  */
 const PREBUILT_DIR = process.env["E2E_DIST"];
-const OUT_DIR = PREBUILT_DIR ?? "dist-e2e";
+/** The build the tests run against, from the project root. */
+export const OUT_DIR = PREBUILT_DIR ?? "dist-e2e";
 const PREVIEW = `npx vite preview --outDir ${OUT_DIR} --port ${String(PORT)} --strictPort`;
 
 // The tests run against the production build, so they see the real CSP.
