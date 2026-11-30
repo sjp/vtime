@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
-import { searchJourneys, tripsByStation } from "./search.ts";
+import { searchJourneys } from "./search.ts";
+import { buildIndex } from "./stationIndex.ts";
 import { stoppingPattern } from "./stops.ts";
 import { formatClock, parseLocalDateTime } from "./time.ts";
 import { parseTimetable } from "./timetable.ts";
@@ -21,7 +22,7 @@ describe("stoppingPattern on the real feed published 2026-11-27", () => {
   // Monday's 20:35 from Southern Cross to Waurn Ponds, as the journey search finds it.
   const [journey] = searchJourneys(
     real,
-    tripsByStation(real),
+    buildIndex(real).stationTrips,
     real.stations.findIndex((s) => s.code === "SSS"),
     real.stations.findIndex((s) => s.code === "LRA"),
     at("2026-11-30T20:35"),

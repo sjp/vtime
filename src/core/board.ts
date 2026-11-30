@@ -2,7 +2,8 @@
 // station's departure board lists them, each marked with whether it gets you to a chosen
 // destination and, if not, why not.
 
-import { searchWindow, type Departure, type SearchOptions, type StationTrips } from "./search.ts";
+import { searchWindow, type Departure, type SearchOptions } from "./search.ts";
+import type { StationTrips } from "./stationIndex.ts";
 import { activeServices } from "./calendar.ts";
 import { dayOffset, melbourneParts, serviceInstant } from "./time.ts";
 import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
@@ -198,7 +199,7 @@ function toRow(timetable: Timetable, startDate: string, candidate: BoardCandidat
  * `before` earlier, in departure order, then train number. A train counts as a departure
  * if it picks up at `from` and has a later stop. With a destination `to`, each row says
  * whether the train takes you there; without one, every row's match is "none".
- * `stationTrips` comes from tripsByStation.
+ * `stationTrips` comes from buildIndex.
  */
 export function searchBoard(
   timetable: Timetable,

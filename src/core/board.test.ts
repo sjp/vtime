@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import syntheticJson from "../../scripts/fixtures/gtfs-synthetic/timetable.json" with { type: "json" };
 import { searchBoard, type BoardRow } from "./board.ts";
-import { searchJourneys, tripsByStation, type SearchOptions } from "./search.ts";
+import { searchJourneys, type SearchOptions } from "./search.ts";
+import { buildIndex } from "./stationIndex.ts";
 import { formatClock, parseLocalDateTime } from "./time.ts";
 import { parseTimetable, type Timetable } from "./timetable.ts";
 
@@ -34,7 +35,7 @@ function board(
 ) {
   return searchBoard(
     timetable,
-    tripsByStation(timetable),
+    buildIndex(timetable).stationTrips,
     station(timetable, from),
     to === undefined ? undefined : station(timetable, to),
     start,
@@ -60,7 +61,7 @@ describe("searchBoard on the real feed published 2026-11-27", () => {
     // same times.
     const journeys = searchJourneys(
       real,
-      tripsByStation(real),
+      buildIndex(real).stationTrips,
       station(real, "SSS"),
       station(real, "LRA"),
       start,

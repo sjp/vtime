@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import syntheticJson from "../../scripts/fixtures/gtfs-synthetic/timetable.json" with { type: "json" };
-import { searchJourneys, tripsByStation, type Journey, type SearchOptions } from "./search.ts";
+import { searchJourneys, type Journey, type SearchOptions } from "./search.ts";
+import { buildIndex } from "./stationIndex.ts";
 import { formatClock, parseLocalDateTime } from "./time.ts";
 import { parseTimetable, type Timetable, type Trip } from "./timetable.ts";
 
@@ -29,7 +30,7 @@ function search(
   const station = (code: string) => timetable.stations.findIndex((s) => s.code === code);
   return searchJourneys(
     timetable,
-    tripsByStation(timetable),
+    buildIndex(timetable).stationTrips,
     station(from),
     station(to),
     start,
@@ -290,7 +291,7 @@ describe("searchJourneys speed", () => {
 
   test("searches Southern Cross to Geelong in well under the time budget", () => {
     const timetable = fullSize();
-    const index = tripsByStation(timetable);
+    const index = buildIndex(timetable).stationTrips;
     const from = timetable.stations.findIndex((s) => s.code === "SSS");
     const to = timetable.stations.findIndex((s) => s.code === "GEL");
     const run = () =>

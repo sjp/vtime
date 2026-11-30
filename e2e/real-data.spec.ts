@@ -1,5 +1,6 @@
 import { isDateCovered } from "../src/core/calendar.ts";
-import { searchJourneys, tripsByStation } from "../src/core/search.ts";
+import { searchJourneys } from "../src/core/search.ts";
+import { buildIndex } from "../src/core/stationIndex.ts";
 import { melbourneParts, serviceInstant } from "../src/core/time.ts";
 import { parseTimetable, type Timetable } from "../src/core/timetable.ts";
 import { expect, test } from "./guard.ts";
@@ -39,7 +40,7 @@ test(
 
     const { later } = searchJourneys(
       timetable,
-      tripsByStation(timetable),
+      buildIndex(timetable).stationTrips,
       stationIndex(timetable, "SSS"),
       stationIndex(timetable, "GEL"),
       serviceInstant(today, 0),

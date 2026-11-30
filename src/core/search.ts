@@ -4,6 +4,7 @@
 // 01:10 the next morning, and appears among that morning's departures.
 
 import { activeServices } from "./calendar.ts";
+import type { StationTrips } from "./stationIndex.ts";
 import { addDays, dayOffset, melbourneParts, serviceInstant } from "./time.ts";
 import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
 
@@ -11,12 +12,6 @@ const MINUTE = 60_000;
 
 /** How many service days either side of the start date a search looks at, at most. */
 const MAX_DAYS = 7;
-
-/**
- * For each station index, the indexes of every trip that stops there, in timetable
- * order, so a search reads only the trips that call at its origin.
- */
-export type StationTrips = readonly (readonly number[])[];
 
 /** One train you can catch from one station to another. */
 export interface Journey {
@@ -75,21 +70,6 @@ interface Candidate extends Departure {
 }
 
 const latestDepartures = new WeakMap<Timetable, number>();
-
-/** Builds the station-to-trips index a search reads. */
-export function tripsByStation(timetable: Timetable): number[][] {
-  const index: number[][] = timetable.stations.map(() => []);
-  for (let t = 0; t < timetable.trips.length; t++) {
-    for (const [station] of timetable.trips[t][5]) {
-      const trips = index[station];
-      // A trip that called at a station twice would otherwise be listed twice.
-      if (trips.at(-1) !== t) {
-        trips.push(t);
-      }
-    }
-  }
-  return index;
-}
 
 /** The latest departure time, in service minutes, of any stop in the timetable. */
 function latestDeparture(timetable: Timetable): number {
@@ -258,7 +238,7 @@ export function searchWindow<T extends Departure>(
  * The direct trains from station `from` to station `to` (indexes into
  * Timetable.stations) departing around the instant `start`: up to `after` departing at or
  * after it and up to `before` departing earlier, searched as searchWindow describes.
- * `stationTrips` comes from tripsByStation. A search from a station to itself finds
+ * `stationTrips` comes from buildIndex. A search from a station to itself finds
  * nothing.
  */
 export function searchJourneys(
