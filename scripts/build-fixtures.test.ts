@@ -14,7 +14,7 @@ await test("the committed fixture timetables match a fresh build", async () => {
   const error = console.error;
   console.error = () => undefined;
   try {
-    for (const name of ["gtfs-2026-11-27", "gtfs-synthetic"]) {
+    for (const name of ["gtfs-2026-11-27", "gtfs-synthetic", "gtfs-synthetic-dst-start"]) {
       const out = join(dir, `${name}.json`);
       assert.equal(await main(fixtureArgs(name, out)), 0);
       assert.equal(

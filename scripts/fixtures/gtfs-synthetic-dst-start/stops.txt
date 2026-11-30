@@ -1,0 +1,10 @@
+﻿stop_id,stop_name,stop_lat,stop_lon,stop_url,location_type,parent_station,wheelchair_boarding,level_id
+"90011","Northgate Station","-37.80000000","144.90000000","","","vic:rail:NTH","1",""
+"90021","Midvale Station","-37.90000000","144.80000000","","","vic:rail:MID","1",""
+"90022","Midvale Station","-37.90010000","144.80010000","","","vic:rail:MID","1",""
+"90031","Easton Station","-38.00000000","144.70000000","","","vic:rail:EST","1",""
+"90041","Southport Station","-38.10000000","144.60000000","","","vic:rail:STH","1",""
+"vic:rail:NTH","Northgate Railway Station","-37.80000000","144.90000000","","1","","1",""
+"vic:rail:MID","Midvale Railway Station ","-37.90005000","144.80005000","","1","","1",""
+"vic:rail:EST","Easton Station","-38.00000000","144.70000000","","1","","1",""
+"vic:rail:STH","Southport Railway Station","-38.10000000","144.60000000","","1","","1",""

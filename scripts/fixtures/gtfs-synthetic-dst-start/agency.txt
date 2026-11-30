@@ -1,0 +1,2 @@
+agency_id,agency_name,agency_url,agency_timezone,agency_lang,agency_fare_url
+"1","Synthetic Test Railway","https://example.com/","Australia/Melbourne","EN","https://example.com/fares"

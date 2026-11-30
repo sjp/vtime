@@ -39,6 +39,15 @@ const FIXTURES: Record<string, string[]> = {
     "--canaries=NTH,MID,EST",
     "--generated=2027-03-28T00:00:00Z",
   ],
+  // Saturday 2026-10-03 and Sunday 2026-10-04, the night daylight saving starts.
+  "gtfs-synthetic-dst-start": [
+    "--today=20261003",
+    "--min-days=2",
+    "--min-trips=1",
+    "--min-stations=1",
+    "--canaries=NTH,STH",
+    "--generated=2026-10-02T00:00:00Z",
+  ],
 };
 
 /** The arguments that build fixture `name`'s timetable from its feed into `out`. */
