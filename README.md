@@ -11,7 +11,9 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
 - `npm test` runs the unit tests (`npm run test:coverage` also reports coverage).
 - `npm run test:browser` runs the Playwright tests against the production build. Install
   the browsers first with `npx playwright install --with-deps chromium firefox webkit`.
-  With `E2E_REAL_DATA=1` it also checks the real timetable the build serves: run
+  Every test page gets the 2026-11-27 fixture's timetable and a clock starting at Monday
+  2026-11-30 18:00 Melbourne time (see `e2e/guard.ts`); a test opts out with
+  `test.use({ timetable: false, melbourneTime: false })`. With `E2E_REAL_DATA=1` it also checks the real timetable the build serves: run
   `npm run timetable` first so the build includes one.
 - `npm run check` lints, checks formatting and reports unused exports; `npm run fmt`
   formats the code.
@@ -44,6 +46,20 @@ To set up a new copy of the repository:
 1. In **Settings → Pages**, set **Source** to **GitHub Actions**.
 2. In **Actions**, run the **Timetable** workflow once by hand to create the release.
 3. That run starts **CI**, which deploys the site. Later pushes to `main` deploy as usual.
+
+## Shareable links and what the app remembers
+
+The search is kept in the address, so it can be shared or bookmarked:
+`?from=SSS&to=LRA&at=2026-11-30T18:00&view=board`, where every parameter is optional,
+stations are station codes and `at` is a Melbourne date and time (no `at` means now).
+Changing the stations adds a history entry, so Back returns to the previous search; other
+changes replace the address. A station code the timetable doesn't have is dropped with a
+notice.
+
+The app stores the last stations (`vtime:last`), up to six recent pairs (`vtime:recents`)
+and the last view (`vtime:view`) in `localStorage`, as JSON with a version number. A link
+with stations in it takes precedence over the stored ones. Without storage, for example in
+some private browsing modes, the app works the same but forgets between visits.
 
 ## Melbourne time
 
