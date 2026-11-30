@@ -88,7 +88,9 @@ Last-Modified, the build time, trip and station counts, and the dates it covers)
 of the GitHub Release tagged `timetable-data`. It skips the build when the feed's ETag
 hasn't changed, unless it is run by hand with **force**. When it publishes a new timetable
 it starts **CI**, which deploys the site. If the build's sanity checks fail, nothing is
-uploaded and the site keeps the last good timetable.
+uploaded and the site keeps the last good timetable. The build runs with a read-only token and
+without npm install scripts; a separate job that runs only `gh` holds the write tokens
+that publish the release and start CI.
 
 Every deploy from `main` downloads `timetable.json` from that release into `dist/` and
 checks with `scripts/check-timetable.ts` that it is valid and covers today. Pull requests

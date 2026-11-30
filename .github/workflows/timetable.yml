@@ -29,33 +29,34 @@ env:
   TAG: timetable-data
 
 jobs:
-  build-timetable:
+  # Runs the npm code (the build script and its dependencies), so it gets a read-only token
+  # and no install scripts. Writing to the release is left to the publish job.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      # To create the release and upload its assets.
-      contents: write
-      # To start the CI workflow that deploys the site.
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Read the previous build's feed ETag
         id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release download "$TAG" --pattern feed-meta.json --dir previous
-            echo "etag=$(node -p "require('./previous/feed-meta.json').feed.etag")" >> "$GITHUB_OUTPUT"
+            echo "etag=$(jq -r '.feed.etag // empty' previous/feed-meta.json)" >> "$GITHUB_OUTPUT"
           else
             echo "There is no $TAG release yet, so this is the first build."
           fi
@@ -79,7 +80,8 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish the release assets
+      # Rendered here so that the publish job doesn't need Node.
+      - name: Write the release notes
         if: steps.build.outputs.changed == 'true'
         run: |
           {
@@ -89,16 +91,6 @@ jobs:
             echo
             echo "Timetable data © State of Victoria (Department of Transport and Planning), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and available from <https://opendata.transport.vic.gov.au/>."
           } > out/notes.md
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "Timetable data" --notes-file out/notes.md --latest=false --target "$GITHUB_SHA"
-          fi
-          gh release upload "$TAG" out/timetable.json out/feed-meta.json --clobber
-          gh release edit "$TAG" --notes-file out/notes.md
-
-      # Unlike a push, a workflow_dispatch sent with GITHUB_TOKEN does start a workflow run.
-      - name: Deploy the site with the new timetable
-        if: steps.build.outputs.changed == 'true'
-        run: gh workflow run ci.yml --ref main
 
       - name: Write the job summary
         if: steps.build.outputs.changed == 'true'
@@ -112,3 +104,51 @@ jobs:
             echo
             node scripts/feed-meta.ts out/feed-meta.json "${previous[@]}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the timetable for the publish job
+        if: steps.build.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timetable
+          path: |
+            out/timetable.json
+            out/feed-meta.json
+            out/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the write tokens, so it runs only gh and shell: no checkout, no Node, no npm code.
+  publish:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To create the release and upload its assets.
+      contents: write
+      # To start the CI workflow that deploys the site.
+      actions: write
+    env:
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timetable
+          path: out
+
+      - name: Publish the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "Timetable data" --notes-file out/notes.md --latest=false --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" out/timetable.json out/feed-meta.json --clobber
+          gh release edit "$TAG" --notes-file out/notes.md
+
+      # Unlike a push, a workflow_dispatch sent with GITHUB_TOKEN does start a workflow run.
+      - name: Deploy the site with the new timetable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main
