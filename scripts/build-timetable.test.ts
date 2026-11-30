@@ -156,7 +156,7 @@ await test("synthetic feed: times past midnight, dwells, flags and headsigns", (
 await test("synthetic feed: trips are ordered by first departure", () => {
   assert.deepEqual(
     synthetic.trips.map((t) => t[4]),
-    ["9008", "9005", "9001", "9007", "9006", "9004", "9002", "9003", "9009"],
+    ["9008", "9005", "9001", "9007", "9010", "9006", "9004", "9002", "9003", "9009"],
   );
 });
 

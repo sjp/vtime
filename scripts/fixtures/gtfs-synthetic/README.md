@@ -42,6 +42,7 @@ first stop and set-down only (`pickup_type` 1) at its last.
 | 9007  | `ADD`   | NTH 08:05, MID 08:25/08:26, EST 08:45, STH 09:05                             | Runs only on the added date, 2027-04-05, when `WK` is removed                                                                                                                                                                |
 | 9008  | `WE`    | NTH 01:30, MID 02:00, EST 02:30, STH 03:30                                   | On Sunday 2027-04-04 it runs through the end of daylight saving. GTFS measures times from noon minus 12 hours, which that day is 01:00 AEDT rather than midnight                                                             |
 | 9009  | `WE`    | NTH 25:10, MID 25:40, EST 26:30, STH 27:00                                   | On Saturday 2027-04-03's service day it runs past midnight into the daylight saving change: 26:30 is 02:30 AEDT, before the clocks go back, and 27:00 is 03:00 AEDT, the instant they go back to 02:00 AEST                  |
+| 9010  | `WE`    | STH 10:00, EST 10:20, MID 10:40/10:45 (platform `90022`), EST 11:05          | Calls at Easton twice. A ride from Southport to Easton leaves at the second call, and one from Easton boards at the first                                                                                                    |
 
 ## Expected searches
 
@@ -54,6 +55,8 @@ first stop and set-down only (`pickup_type` 1) at its last.
 - Northgate → Southport on Monday 2027-04-05: 9007 only.
 - Northgate → Southport on Sunday 2027-04-04: 9008 and 9009 (9009 from the Sunday
   service day itself, departing at 25:10, which is 01:10 AEST on Monday the 5th).
+- Southport → Easton on Saturday 2027-04-03: 9010, boarding at its first stop and
+  leaving at its last, the second call at Easton.
 
 ## Timetable
 

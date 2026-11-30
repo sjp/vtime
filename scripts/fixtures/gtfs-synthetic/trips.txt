@@ -8,3 +8,4 @@
 "aus:vic:vic-01-SYN:","ADD","01-SYN--1-ADD-9007","Southport","0","","1","1"
 "aus:vic:vic-01-SYN:","WE","01-SYN--1-WE-9008","Southport","0","","1","1"
 "aus:vic:vic-01-SYN:","WE","01-SYN--1-WE-9009","Southport","0","","1","1"
+"aus:vic:vic-01-SYN:","WE","01-SYN--1-WE-9010","Easton","1","","1","1"

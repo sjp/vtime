@@ -71,7 +71,7 @@ describe("tripsPerDay", () => {
     ["the weekday service", "20270330", 5],
     ["the weekday and Thursday services", "20270401", 6],
     ["only the added service", "20270405", 1],
-    ["the weekend service", "20270404", 2],
+    ["the weekend service", "20270404", 3],
   ])("counts %s on the synthetic feed", (_label, date, count) => {
     expect(tripsPerDay(synthetic, date)).toBe(count);
   });
