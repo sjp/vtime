@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { buildFingerprint } from "./build-fingerprint.ts";
 import { main } from "./build-timetable.ts";
 import { fixtureArgs } from "./build-fixtures.ts";
 import { describeFeedMeta, readFeedMeta, type FeedMeta } from "./feed-meta.ts";
@@ -16,6 +17,7 @@ const META: FeedMeta = {
   stations: 112,
   bytes: 2_665_267,
   gzipBytes: 174_080,
+  build: { formatVersion: 1, inputs: "0123456789abcdef".repeat(4) },
 };
 
 await test("the build writes feed-meta.json alongside the timetable when asked", async () => {
@@ -42,6 +44,7 @@ await test("the build writes feed-meta.json alongside the timetable when asked",
       stations: written.stations,
       bytes: readFileSync(out).length,
       gzipBytes: written.gzipBytes,
+      build: buildFingerprint(),
     });
     assert.ok(written.stations > 0 && written.gzipBytes > 0);
     assert.ok(written.gzipBytes < written.bytes);
@@ -56,6 +59,11 @@ await test("reading feed-meta.json rejects anything else", () => {
     const path = join(dir, "feed-meta.json");
     writeFileSync(path, JSON.stringify(META));
     assert.deepEqual(readFeedMeta(path), META);
+    const { build: _, ...unfingerprinted } = META;
+    writeFileSync(path, JSON.stringify(unfingerprinted));
+    assert.deepEqual(readFeedMeta(path), unfingerprinted);
+    writeFileSync(path, JSON.stringify({ ...META, build: { formatVersion: "1" } }));
+    assert.throws(() => readFeedMeta(path), /is not a feed-meta\.json/);
     writeFileSync(path, JSON.stringify({ ...META, trips: "many" }));
     assert.throws(() => readFeedMeta(path), /is not a feed-meta\.json/);
     writeFileSync(path, "[]");
@@ -75,6 +83,7 @@ await test("the summary lists counts, validity and size, with changes since the 
       "- Size: 2602.8 KB, 170.0 KB gzipped",
       "- Feed Last-Modified: Sat, 28 Nov 2026 00:02:14 GMT",
       "- Generated: 2026-11-28T00:02:14.000Z",
+      "- Built by: format version 1, build code 0123456789ab",
       "",
     ].join("\n"),
   );
@@ -86,4 +95,6 @@ await test("the summary lists counts, validity and size, with changes since the 
     describeFeedMeta({ ...META, feed: { etag: "", lastModified: "" } }),
     /Feed Last-Modified: unknown/,
   );
+  const { build: _, ...unfingerprinted } = META;
+  assert.doesNotMatch(describeFeedMeta(unfingerprinted), /Built by/);
 });

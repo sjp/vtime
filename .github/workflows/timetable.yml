@@ -6,20 +6,41 @@ name: Timetable
 # uploaded and the site keeps the last good timetable. The timetable it replaces stays on
 # the release as timetable.prev.json, for rolling back.
 #
+# It rebuilds only when the feed's ETag or the build code has changed since the last
+# published build. feed-meta.json records both: the ETag, and a fingerprint of the timetable
+# format version and the build script's source files.
+#
 # After publishing, it starts CI to deploy the site and waits for it, so a failed deploy
 # fails this run too. When the feed hasn't changed but the live site still serves an older
 # timetable than the release (because an earlier deploy failed), it deploys again.
 
 on:
   # Weekly, on Sunday at 07:30 AEDT (06:30 AEST). The feed usually changes about once a
-  # week, and the build runs only when the feed's ETag has changed since the last one.
+  # week, and the build runs only when the feed's ETag (or the build code) has changed.
   schedule:
     - cron: "30 20 * * 6"
+  # A change to the build code, or to the timetable format, reaches the published data (and
+  # the site) as soon as it is merged, instead of waiting for the feed to change. Without
+  # this, a format change would leave main's deploys failing on the old-format timetable.
+  # Keep these paths the same as BUILD_INPUTS in scripts/build-fingerprint.ts; a test
+  # checks that they match.
+  push:
+    branches: [main]
+    paths:
+      - scripts/build-fingerprint.ts
+      - scripts/build-timetable.ts
+      - scripts/csv.ts
+      - scripts/feed-meta.ts
+      - scripts/feed-source.ts
+      - scripts/gtfs-timetable.ts
+      - scripts/sanity-checks.ts
+      - src/core/time.ts
+      - src/core/timetable.ts
   # Run by hand to pick up an urgent change, or to bootstrap the release.
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild even if the feed's ETag hasn't changed
+        description: Rebuild even if neither the feed's ETag nor the build code has changed
         type: boolean
         default: false
 
@@ -57,7 +78,7 @@ jobs:
       # A previous build counts only if the release has both its timetable.json and its
       # feed-meta.json. If an upload failed partway and either is missing, this build starts
       # afresh instead of skipping an unchanged feed.
-      - name: Read the previous build's feed ETag
+      - name: Read the previous build's feed ETag and build fingerprint
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,6 +97,8 @@ jobs:
           echo "etag=$(jq -r '.feed.etag // empty' previous/feed-meta.json)" >> "$GITHUB_OUTPUT"
           echo "timetable-etag=$(jq -r '.feed.etag // empty' previous/timetable.json)" >> "$GITHUB_OUTPUT"
 
+      # The build script skips the build (printing "unchanged") only when both the feed's
+      # ETag and this checkout's build fingerprint match the previous build's feed-meta.json.
       - name: Build the timetable
         id: build
         env:
@@ -84,13 +107,13 @@ jobs:
         run: |
           mkdir -p out
           args=(--out out/timetable.json --meta out/feed-meta.json)
-          if [ "$FORCE" != "true" ] && [ -n "$ETAG" ]; then
-            args+=(--if-none-match "$ETAG")
+          if [ "$FORCE" != "true" ] && [ -f previous/feed-meta.json ]; then
+            args+=(--previous previous/feed-meta.json)
           fi
           result=$(node scripts/build-timetable.ts "${args[@]}")
           if [ "$result" = "unchanged" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "The feed's ETag ($ETAG) hasn't changed since the last build, so nothing was published." >> "$GITHUB_STEP_SUMMARY"
+            echo "Neither the feed's ETag ($ETAG) nor the build code has changed since the last build, so nothing was published." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi

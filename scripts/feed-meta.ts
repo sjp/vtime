@@ -1,6 +1,7 @@
 // A small summary of a built timetable, published as feed-meta.json next to
-// timetable.json. The data workflow reads the previous build's ETag from it to skip
-// unchanged feeds, and compares counts between builds.
+// timetable.json. The data workflow reads the previous build's ETag and build fingerprint
+// from it to skip an unchanged feed built by unchanged code, and compares counts between
+// builds.
 //
 //   node scripts/feed-meta.ts <feed-meta.json> [previous feed-meta.json]
 //
@@ -8,6 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import type { Feed, Timetable } from "../src/core/timetable.ts";
+import type { BuildFingerprint } from "./build-fingerprint.ts";
 
 export interface FeedMeta {
   feed: Feed;
@@ -21,9 +23,16 @@ export interface FeedMeta {
   /** Size of timetable.json, raw and gzipped, in bytes. */
   bytes: number;
   gzipBytes: number;
+  /** The code and format that built it. Builds before fingerprints were recorded lack it. */
+  build?: BuildFingerprint;
 }
 
-export function feedMeta(timetable: Timetable, bytes: number, gzipBytes: number): FeedMeta {
+export function feedMeta(
+  timetable: Timetable,
+  bytes: number,
+  gzipBytes: number,
+  build: BuildFingerprint,
+): FeedMeta {
   return {
     feed: timetable.feed,
     generated: timetable.generated,
@@ -33,6 +42,7 @@ export function feedMeta(timetable: Timetable, bytes: number, gzipBytes: number)
     stations: timetable.stations.length,
     bytes,
     gzipBytes,
+    build,
   };
 }
 
@@ -40,10 +50,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function readBuild(value: unknown): BuildFingerprint | undefined {
+  if (
+    isRecord(value) &&
+    typeof value.formatVersion === "number" &&
+    typeof value.inputs === "string"
+  ) {
+    return { formatVersion: value.formatVersion, inputs: value.inputs };
+  }
+  return undefined;
+}
+
 /** Reads a feed-meta.json, throwing if it isn't one. */
 export function readFeedMeta(path: string): FeedMeta {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
   const feed = isRecord(value) ? value.feed : undefined;
+  const build = isRecord(value) ? readBuild(value.build) : undefined;
   if (
     !isRecord(value) ||
     !isRecord(feed) ||
@@ -55,7 +77,8 @@ export function readFeedMeta(path: string): FeedMeta {
     typeof value.trips !== "number" ||
     typeof value.stations !== "number" ||
     typeof value.bytes !== "number" ||
-    typeof value.gzipBytes !== "number"
+    typeof value.gzipBytes !== "number" ||
+    (value.build !== undefined && build === undefined)
   ) {
     throw new Error(`${path} is not a feed-meta.json`);
   }
@@ -68,6 +91,7 @@ export function readFeedMeta(path: string): FeedMeta {
     stations: value.stations,
     bytes: value.bytes,
     gzipBytes: value.gzipBytes,
+    ...(build === undefined ? {} : { build }),
   };
 }
 
@@ -99,6 +123,11 @@ export function describeFeedMeta(meta: FeedMeta, previous?: FeedMeta): string {
     `- Feed Last-Modified: ${meta.feed.lastModified === "" ? "unknown" : meta.feed.lastModified}`,
     `- Generated: ${meta.generated}`,
   ];
+  if (meta.build !== undefined) {
+    lines.push(
+      `- Built by: format version ${String(meta.build.formatVersion)}, build code ${meta.build.inputs.slice(0, 12)}`,
+    );
+  }
   return `${lines.join("\n")}\n`;
 }
 

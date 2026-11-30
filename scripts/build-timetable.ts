@@ -5,7 +5,9 @@
 //
 // Options:
 //   --meta <file>            also write a feed-meta.json summary of the build (see feed-meta.ts)
-//   --if-none-match <etag>   print "unchanged" and exit 0 if the live feed's ETag matches
+//   --previous <file>        the last published build's feed-meta.json: print "unchanged"
+//                            and exit 0 if the live feed's ETag matches its ETag and this
+//                            build code matches its build fingerprint
 //   --min-trips <n>          fewest trips accepted (default 5000)
 //   --min-stations <n>       fewest stations accepted (default 100)
 //   --today <YYYYMMDD>       the build date (default: today in Melbourne)
@@ -24,9 +26,10 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { melbourneParts } from "../src/core/time.ts";
 import type { Feed } from "../src/core/timetable.ts";
+import { buildFingerprint, skippableEtag, type BuildFingerprint } from "./build-fingerprint.ts";
 import { downloadFeed, findFeedUrl, headFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
 import { buildTimetable, type FeedFiles } from "./gtfs-timetable.ts";
-import { feedMeta } from "./feed-meta.ts";
+import { feedMeta, readFeedMeta } from "./feed-meta.ts";
 import { DEFAULT_LIMITS, sanityCheck, type Limits } from "./sanity-checks.ts";
 
 const log = (message: string) => {
@@ -51,7 +54,7 @@ function parseOptions(argv: string[]) {
       out: { type: "string" },
       meta: { type: "string" },
       gtfs: { type: "string" },
-      "if-none-match": { type: "string" },
+      previous: { type: "string" },
       "min-trips": { type: "string" },
       "min-stations": { type: "string" },
       today: { type: "string" },
@@ -89,7 +92,7 @@ function parseOptions(argv: string[]) {
     out: values.out,
     meta: values.meta,
     gtfs: values.gtfs,
-    ifNoneMatch: values["if-none-match"],
+    previous: values.previous,
     generated,
     feed: { etag: values.etag ?? "", lastModified: values["last-modified"] ?? "" },
     limits,
@@ -125,13 +128,31 @@ function kilobytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+/** The ETag that lets the build be skipped, if the previous build allows one. */
+function previousEtag(path: string | undefined, build: BuildFingerprint): string | undefined {
+  if (path === undefined) {
+    return undefined;
+  }
+  const previous = readFeedMeta(path);
+  const etag = skippableEtag(previous, build);
+  if (etag === undefined) {
+    log(
+      previous.feed.etag === ""
+        ? "The previous build recorded no ETag, so the feed is built again."
+        : "The build code or timetable format has changed since the previous build, so the feed is built again.",
+    );
+  }
+  return etag;
+}
+
 /** Runs the build with command-line arguments and returns the exit code. */
 export async function main(argv: string[]): Promise<number> {
   const options = parseOptions(argv);
+  const build = buildFingerprint();
   let files: FeedFiles;
   let feed: Feed;
   if (options.gtfs === undefined) {
-    const live = await fetchLiveFeed(options.ifNoneMatch);
+    const live = await fetchLiveFeed(previousEtag(options.previous, build));
     if (live === undefined) {
       process.stdout.write("unchanged\n");
       return 0;
@@ -157,7 +178,10 @@ export async function main(argv: string[]): Promise<number> {
   const gzipped = gzipSync(json, { level: 9 }).length;
   writeFileSync(options.out, json);
   if (options.meta !== undefined) {
-    writeFileSync(options.meta, `${JSON.stringify(feedMeta(timetable, raw, gzipped), null, 2)}\n`);
+    writeFileSync(
+      options.meta,
+      `${JSON.stringify(feedMeta(timetable, raw, gzipped, build), null, 2)}\n`,
+    );
   }
   const summary = [
     `Wrote ${options.out}`,
