@@ -59,14 +59,16 @@ npm run dev
 
 - `npm run dev` starts the dev server.
 - `npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build.
-- `npm test` runs the unit tests (`npm run test:coverage` also reports coverage).
+- `npm test` runs the app's unit tests with Vitest (`npm run test:coverage` also reports
+  coverage). It doesn't run the `scripts/` tests; `npm run check` does.
 - `npm run test:browser` runs the Playwright tests against the production build. Install
   the browsers first with `npx playwright install --with-deps chromium firefox webkit`.
   Every test page gets the 2026-11-27 fixture's timetable and a clock starting at Monday
   2026-11-30 18:00 Melbourne time (see `e2e/guard.ts`); a test opts out with
   `test.use({ timetable: false, melbourneTime: false })`. With `E2E_REAL_DATA=1` it also checks the real timetable the build serves: run
   `npm run timetable` first so the build includes one.
-- `npm run check` lints, checks formatting and reports unused exports; `npm run fmt`
+- `npm run check` lints and type-checks (oxlint with `typeCheck`), checks formatting,
+  reports unused exports and runs every `scripts/` test with `node --test`; `npm run fmt`
   formats the code.
 - `npm run images` redraws the icons and the link preview picture in `public/` from
   `scripts/generate-site-images.ts`. CI fails if the committed copies are out of date.
