@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
+import { melbourneParts } from "../src/core/time.ts";
 import type { Feed } from "../src/core/timetable.ts";
 import { downloadFeed, findFeedUrl, headFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
 import { buildTimetable, type FeedFiles } from "./gtfs-timetable.ts";
@@ -29,18 +30,6 @@ import { DEFAULT_LIMITS, sanityCheck, type Limits } from "./sanity-checks.ts";
 const log = (message: string) => {
   console.error(message);
 };
-
-/** Today's date in Melbourne, YYYYMMDD. */
-function melbourneToday(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Australia/Melbourne",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(Date.now());
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}${part("month")}${part("day")}`;
-}
 
 function wholeNumber(value: string | undefined, name: string, fallback: number): number {
   if (value === undefined) {
@@ -73,7 +62,7 @@ function parseOptions(argv: string[]) {
   if (values.out === undefined) {
     throw new Error("--out <file> is required");
   }
-  const today = values.today ?? melbourneToday();
+  const today = values.today ?? melbourneParts(Date.now()).date;
   if (!/^\d{8}$/.test(today)) {
     throw new Error("--today must be a YYYYMMDD date");
   }
