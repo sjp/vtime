@@ -1,14 +1,20 @@
 /* Colours are custom properties so the whole app can be themed from here. The light
-   values are the default; the dark ones follow the system setting. */
+   values are the default; the dark ones follow the system setting. The accent is teal,
+   kept well away from V/Line's purple so the app can't be mistaken for an official one.
+   Every text colour meets WCAG AA (4.5:1) on --bg and --surface, --on-accent meets it on
+   --accent, and --control-border meets the 3:1 needed to make out a control. */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
   --surface: #f3f4f6;
   --border: #d1d5db;
+  --control-border: #6b7280;
   --fg: #111827;
   --muted: #4b5563;
-  --accent: #0b5cad;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
   --target: 44px;
+  --column: 40rem;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
   background: var(--bg);
@@ -20,9 +26,11 @@
     --bg: #0f1115;
     --surface: #1a1d23;
     --border: #374151;
+    --control-border: #7b8494;
     --fg: #e5e7eb;
     --muted: #9ca3af;
-    --accent: #7cc4ff;
+    --accent: #2dd4bf;
+    --on-accent: #0f1115;
   }
 }
 
@@ -55,13 +63,35 @@ a {
   min-height: 100dvh;
 }
 
-main {
-  flex: 1;
-  padding: 1rem;
+/* One centred column on wide screens. */
+.app-header,
+main,
+.app-footer {
+  width: 100%;
+  max-width: var(--column);
+  margin: 0 auto;
+  padding-inline: 1rem;
 }
 
-.attribution {
-  padding: 1rem;
+.app-header {
+  padding-block: 0.5rem 0;
+}
+
+.app-header h1 {
+  font-size: 1.125rem;
+  color: var(--accent);
+}
+
+main {
+  flex: 1;
+  padding-block: 0.5rem 1rem;
+}
+
+.app-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block: 1rem;
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 0.875rem;
@@ -76,20 +106,176 @@ main {
   white-space: nowrap;
 }
 
-button {
+button,
+select {
   min-height: var(--target);
-  padding: 0 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 0.5rem;
   background: var(--surface);
   color: var(--fg);
+  /* At least 16px, so iOS doesn't zoom in on focus. */
   font: inherit;
+  font-size: max(1rem, 16px);
+}
+
+button {
+  padding: 0 1rem;
   cursor: pointer;
 }
 
-button:focus-visible {
+select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 0.5rem;
+}
+
+:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The search controls stay in view while the list scrolls, but only on screens tall
+   enough that they leave most of the height to the list. */
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  background: var(--bg);
+}
+
+@media (min-height: 640px) {
+  .controls {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "from swap"
+    "to swap";
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.search-form .field {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  align-items: center;
+}
+
+.search-form .field:first-child {
+  grid-area: from;
+}
+
+.search-form .field:last-child {
+  grid-area: to;
+}
+
+.search-form label {
+  color: var(--muted);
+}
+
+.swap {
+  grid-area: swap;
+  width: var(--target);
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.recents h2 {
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: normal;
+}
+
+.recents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+}
+
+.chip-pick {
+  border-right: none;
+  border-radius: 999px 0 0 999px;
+  padding-inline: 0.875rem 0.5rem;
+}
+
+.chip-remove {
+  border-radius: 0 999px 999px 0;
+  padding-inline: 0.5rem 0.75rem;
+  color: var(--muted);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0 0 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.notice-dismiss {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: var(--target);
+  color: var(--muted);
+}
+
+/* The view switch, as a segmented control. */
+.tabs {
+  display: flex;
+  margin-top: 0.5rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.tabs [role="tab"] {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.tabs [role="tab"]:focus-visible {
+  outline-offset: -4px;
+  outline-color: var(--fg);
+}
+
+.view-panel {
+  padding-top: 1rem;
+}
+
+.view-panel:focus-visible {
+  outline-offset: 4px;
+}
+
+.hint {
+  color: var(--muted);
 }
 
 .skeleton {
@@ -126,9 +312,12 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-picker,
-  .skeleton-row {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 

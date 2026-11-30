@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import { act } from "../test/act.ts";
 import { App } from "./App.tsx";
 import { loadTimetable } from "./data/timetable.ts";
+import { startState } from "./state.ts";
+import { writeRecents } from "./storage.ts";
 
 /** Answers each fetch with the next response in turn. */
 function mockFetch(...responses: (() => Response)[]) {
@@ -28,11 +30,29 @@ const offline = () => {
   throw new TypeError("Failed to fetch");
 };
 
+let stop: (() => void) | undefined;
+
+beforeEach(() => {
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
+
 afterEach(() => {
+  stop?.();
+  stop = undefined;
   vi.unstubAllGlobals();
 });
 
-test("shows the heading and the timetable data attribution", () => {
+/** Opens the app at an address, with the fixture timetable loaded. */
+async function open(search = ""): Promise<void> {
+  history.replaceState(null, "", `/${search}`);
+  mockFetch(ready);
+  await act(() => loadTimetable());
+  stop = startState();
+  render(<App />);
+}
+
+test("shows the heading, the timetable-only disclaimer and the data attribution", () => {
   render(<App />);
   expect(screen.getByRole("heading", { level: 1, name: "vtime" })).toBeDefined();
   const footer = screen.getByRole("contentinfo");
@@ -41,6 +61,10 @@ test("shows the heading and the timetable data attribution", () => {
   );
   expect(screen.getByRole("link", { name: "CC BY 4.0" }).getAttribute("href")).toBe(
     "https://opendata.transport.vic.gov.au/",
+  );
+  expect(footer.textContent).toContain("Timetable only: no live delays");
+  expect(screen.getByRole("link", { name: "vline.com.au" }).getAttribute("href")).toBe(
+    "https://www.vline.com.au/",
   );
 });
 
@@ -98,4 +122,88 @@ test("asks for a reload when the timetable is newer than the app", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(reload).toHaveBeenCalledOnce();
+});
+
+describe("once the timetable is ready", () => {
+  const picker = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+
+  test("fills the pickers from the address", async () => {
+    await open("?from=SSS&to=LRA");
+    expect(picker("From").value).toBe("SSS");
+    expect(picker("To").value).toBe("LRA");
+    expect(picker("From").selectedOptions[0]?.textContent).toBe("Southern Cross");
+  });
+
+  test("starts with empty pickers and a hint the first time", async () => {
+    await open();
+    expect(picker("From").value).toBe("");
+    expect(picker("To").value).toBe("");
+    expect(screen.getByText("Choose where you're travelling from and to.")).toBeDefined();
+  });
+
+  test("changes the search when a station is picked", async () => {
+    await open("?from=SSS");
+    fireEvent.change(picker("To"), { target: { value: "GEL" } });
+    expect(location.search).toBe("?from=SSS&to=GEL");
+    expect(screen.queryByText("Choose where you're travelling from and to.")).toBeNull();
+  });
+
+  test("swaps the stations and keeps focus on the swap button", async () => {
+    await open("?from=SSS&to=LRA");
+    const swap = screen.getByRole("button", { name: "Swap from and to" });
+    swap.focus();
+    fireEvent.click(swap);
+    expect(picker("From").value).toBe("LRA");
+    expect(picker("To").value).toBe("SSS");
+    expect(location.search).toBe("?from=LRA&to=SSS");
+    expect(document.activeElement).toBe(swap);
+  });
+
+  test("offers recent pairs while a station is missing, and picks or forgets them", async () => {
+    writeRecents([
+      { from: "SSS", to: "LRA" },
+      { from: "GEL", to: "SSS" },
+      { from: "SSS", to: "GONE" },
+    ]);
+    await open();
+    const recent = screen.getByRole("region", { name: "Recent" });
+    // The pair with a station the timetable doesn't have is left out.
+    expect(recent.querySelectorAll("li")).toHaveLength(2);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Geelong → Southern Cross from recent searches" }),
+    );
+    expect(recent.querySelectorAll("li")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Southern Cross → Lara" }));
+    expect(picker("From").value).toBe("SSS");
+    expect(picker("To").value).toBe("LRA");
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+  });
+
+  test("says which station in the address it doesn't know, until dismissed", async () => {
+    await open("?from=XYZ&to=LRA");
+    expect(screen.getByRole("status").textContent).toContain("Unknown station 'XYZ'");
+    expect(picker("From").value).toBe("");
+    expect(picker("To").value).toBe("LRA");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("switches between the Trains and Board tabs by click and arrow key", async () => {
+    await open("?from=SSS");
+    const trains = screen.getByRole("tab", { name: "Trains" });
+    const board = screen.getByRole("tab", { name: "Board" });
+    expect(trains.getAttribute("aria-selected")).toBe("true");
+    expect(board.tabIndex).toBe(-1);
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(trains.id);
+    fireEvent.click(board);
+    expect(board.getAttribute("aria-selected")).toBe("true");
+    expect(location.search).toBe("?from=SSS&view=board");
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(board.id);
+    fireEvent.keyDown(board, { key: "ArrowRight" });
+    expect(trains.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(trains);
+    fireEvent.keyDown(trains, { key: "End" });
+    expect(board.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(board);
+  });
 });
