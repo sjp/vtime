@@ -78,6 +78,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
     });
 
+    test("a train's stops, with earlier stops folded and unfolded, have no accessibility violations", async ({
+      page,
+    }) => {
+      await page.goto("./?from=GEL&to=WPP&trip=20261130.8807");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Get off here");
+      await expectAccessible(page);
+      await dialog.getByText("12 earlier stops").click();
+      await expect(dialog.getByText("Southern Cross")).toBeVisible();
+      await expectAccessible(page);
+    });
+
     test("the empty states of the Trains view have no accessibility violations", async ({
       page,
     }) => {
