@@ -19,6 +19,7 @@
 
     /* Linting */
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
@@ -31,5 +32,14 @@
     "allowUnusedLabels": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src"]
+  /*
+   * The UI, plus src/core/query.ts, which needs the DOM library for URLSearchParams. The
+   * rest of src/core is its own project, seen here through its declarations, so its
+   * search loops are left out of noUncheckedIndexedAccess: the timetable's indexes are
+   * all checked when it loads.
+   */
+  "include": ["src"],
+  "exclude": ["src/core/**/*.ts"],
+  "files": ["src/core/query.ts", "src/core/query.test.ts"],
+  "references": [{ "path": "./tsconfig.core.json" }]
 }

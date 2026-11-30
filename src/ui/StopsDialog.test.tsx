@@ -5,6 +5,7 @@ import { act } from "../test/act.ts";
 import { App } from "./App.tsx";
 import { loadTimetable } from "./data/timetable.ts";
 import { notice, startState, trip } from "./state.ts";
+import { itemAt } from "./itemAt.ts";
 
 let stopState: (() => void) | undefined;
 
@@ -62,7 +63,7 @@ describe("opening a train from the list", () => {
   test("shows its stops, boarding at From and leaving at To, and puts it in the address", async () => {
     await open("?from=SSS&to=LRA&at=2026-11-30T20:30");
     expect(screen.queryByRole("dialog")).toBeNull();
-    const row = within(screen.getAllByRole("listitem")[0]).getByRole("button");
+    const row = within(itemAt(screen.getAllByRole("listitem"), 0)).getByRole("button");
     expect(row.textContent).toContain("20:35");
     fireEvent.click(row);
     expect(trip.value).toEqual({ date: "20261130", trainNo: "8807" });
@@ -78,7 +79,7 @@ describe("opening a train from the list", () => {
 
   test("closes, dropping the train from the address and returning focus to its row", async () => {
     await open("?from=SSS&to=LRA&at=2026-11-30T20:30");
-    const row = within(screen.getAllByRole("listitem")[0]).getByRole("button");
+    const row = within(itemAt(screen.getAllByRole("listitem"), 0)).getByRole("button");
     fireEvent.click(row);
     fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -88,7 +89,7 @@ describe("opening a train from the list", () => {
 
   test("closes on Back, staying on the same search and returning focus to its row", async () => {
     await open("?from=SSS&to=LRA&at=2026-11-30T20:30");
-    const row = within(screen.getAllByRole("listitem")[0]).getByRole("button");
+    const row = within(itemAt(screen.getAllByRole("listitem"), 0)).getByRole("button");
     fireEvent.click(row);
     expect(dialog()).toBeTruthy();
     await act(async () => {
@@ -105,7 +106,7 @@ describe("opening a train from the list", () => {
 
   test("opens from the board too", async () => {
     await open("?from=SSS&view=board&at=2026-11-30T20:30");
-    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button"));
+    fireEvent.click(within(itemAt(screen.getAllByRole("listitem"), 0)).getByRole("button"));
     expect(stopAt("Southern Cross").textContent).toContain("Board here");
     expect(dialog().querySelectorAll(".stop-ride")).toHaveLength(1);
   });

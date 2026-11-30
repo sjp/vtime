@@ -9,6 +9,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { nearestStations } from "../core/geo.ts";
 import type { Station } from "../core/timetable.ts";
+import { itemAt } from "./itemAt.ts";
 
 /** Further than this, the nearest station is offered rather than chosen. */
 const AUTO_CHOOSE_KM = 25;
@@ -118,7 +119,7 @@ export function useNearest(
           setStatus({ kind: "failed" });
           return;
         }
-        const { code, name } = stations[nearest.index];
+        const { code, name } = itemAt(stations, nearest.index);
         if (nearest.km > AUTO_CHOOSE_KM) {
           setStatus({ kind: "far", code, name, km: nearest.km });
         } else {

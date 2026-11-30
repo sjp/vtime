@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { describe, expect, test, vi } from "vitest";
 import type { Station } from "../core/timetable.ts";
 import { StationPicker } from "./StationPicker.tsx";
+import { itemAt } from "./itemAt.ts";
 
 const LINES = ["Geelong", "Ballarat", "Bendigo"];
 
@@ -87,7 +88,9 @@ describe("StationPicker", () => {
     render(<Picker recent={["LRA", "GONE", "SSS", "LRA"]} />);
     key("ArrowDown");
     expect(input().getAttribute("aria-expanded")).toBe("true");
-    const [recentGroup, allGroup] = screen.getAllByRole("group");
+    const groups = screen.getAllByRole("group");
+    const recentGroup = itemAt(groups, 0);
+    const allGroup = itemAt(groups, 1);
     expect(recentGroup.getAttribute("aria-label")).toBe("Recent");
     expect(
       within(recentGroup)
@@ -221,7 +224,7 @@ describe("StationPicker", () => {
     const onChange = vi.fn<(code: string | undefined) => void>();
     render(<Picker unavailable="SOG" onChange={onChange} />);
     type("sou");
-    const [same] = options();
+    const same = itemAt(options(), 0);
     expect(names()[0]).toBe("South Geelong");
     expect(same.getAttribute("aria-disabled")).toBe("true");
     expect(same.querySelector(".option-detail")?.textContent).toBe("same as From");
@@ -263,7 +266,9 @@ describe("StationPicker", () => {
     expect(screen.getByRole("button", { name: "Beside" })).toBeDefined();
     key("ArrowDown");
     expect(names()[0]).toBe("📍Nearest station");
-    expect(options()[0].querySelector(".option-detail")?.textContent).toBe("Uses your location");
+    expect(itemAt(options(), 0).querySelector(".option-detail")?.textContent).toBe(
+      "Uses your location",
+    );
     expect(activeName()).toBe("📍Nearest station");
     // The action isn't a station, so it isn't counted as one.
     expect(screen.getByText(`${String(STATIONS.length)} stations`)).toBeDefined();

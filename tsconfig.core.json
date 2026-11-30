@@ -4,6 +4,8 @@
    * browser-only globals: it also runs in Node, in its unit tests and in the timetable
    * build script. Node's types are included for the tests, which use Node globals.
    *
+   * The app and the scripts reference this project, so they see the core through its
+   * declarations and don't check its source with their own stricter options.
    * src/core/query.ts reads URLSearchParams, which only the DOM library declares, so the
    * app project checks it instead.
    */

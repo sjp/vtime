@@ -7,6 +7,7 @@ import { App } from "./App.tsx";
 import { BoardDeparture } from "./BoardView.tsx";
 import { loadTimetable } from "./data/timetable.ts";
 import { recents, startState, to } from "./state.ts";
+import { itemAt } from "./itemAt.ts";
 
 const MINUTE = 60_000;
 
@@ -69,11 +70,11 @@ describe("the board", () => {
     ]);
     expect(rows()).toHaveLength(12);
     expect(screen.getByText("12 trains").getAttribute("aria-live")).toBe("polite");
-    const warrnambool = rows()[6];
+    const warrnambool = itemAt(rows(), 6);
     expect(warrnambool.querySelector(".journey")?.classList.contains("dimmed")).toBe(true);
     expect(warrnambool.querySelector(".journey-train")?.textContent).toBe("#8869");
-    expect(rows()[7].querySelector(".journey")?.classList.contains("dimmed")).toBe(false);
-    expect(rows()[0].querySelector(".journey-countdown")?.textContent).toBe("in 12 min");
+    expect(itemAt(rows(), 7).querySelector(".journey")?.classList.contains("dimmed")).toBe(false);
+    expect(itemAt(rows(), 0).querySelector(".journey-countdown")?.textContent).toBe("in 12 min");
   });
 
   test("works with only From, showing each train's line instead of marks", async () => {
@@ -119,7 +120,7 @@ describe("the board", () => {
     act(() => {
       vi.advanceTimersByTime(13 * MINUTE);
     });
-    expect(rows()[0].querySelector(".journey-countdown")?.textContent).toBe("departed");
+    expect(itemAt(rows(), 0).querySelector(".journey-countdown")?.textContent).toBe("departed");
     act(() => {
       vi.advanceTimersByTime(2 * MINUTE);
     });

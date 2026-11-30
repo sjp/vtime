@@ -5,6 +5,7 @@ import { formatClock } from "../core/time.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { DepartureList } from "./DepartureList.tsx";
 import { DayMark, DepartureRow } from "./DepartureRow.tsx";
+import { itemAt } from "./itemAt.ts";
 import { ResultsHeading } from "./ResultsHeading.tsx";
 import { at, from, now, to } from "./state.ts";
 import { TimeControl } from "./TimeControl.tsx";
@@ -43,10 +44,10 @@ export function BoardView({ timetable, index }: { timetable: Timetable; index: S
           }}
         >
           {onlyTo && <span aria-hidden="true">✓ </span>}
-          Only trains to {timetable.stations[toIdx].name}
+          Only trains to {itemAt(timetable.stations, toIdx).name}
         </button>
       )}
-      <ResultsHeading>Trains leaving {timetable.stations[fromIdx].name}</ResultsHeading>
+      <ResultsHeading>Trains leaving {itemAt(timetable.stations, fromIdx).name}</ResultsHeading>
       <BoardList
         key={key}
         timetable={timetable}
@@ -84,8 +85,8 @@ function BoardList({
     current,
     PAGE,
   );
-  const fromName = timetable.stations[fromIdx].name;
-  const toName = toIdx === undefined ? undefined : timetable.stations[toIdx].name;
+  const fromName = itemAt(timetable.stations, fromIdx).name;
+  const toName = toIdx === undefined ? undefined : itemAt(timetable.stations, toIdx).name;
   if (list.items.length === 0) {
     return (
       <p class="hint">
@@ -114,8 +115,8 @@ function BoardList({
 
 /** The name of the line a trip runs on, e.g. "Geelong line". */
 function lineName(timetable: Timetable, tripIdx: number): string {
-  const route = timetable.routes[timetable.trips[tripIdx][1]];
-  return `${timetable.lines[route.line]} line`;
+  const route = itemAt(timetable.routes, itemAt(timetable.trips, tripIdx)[1]);
+  return `${itemAt(timetable.lines, route.line)} line`;
 }
 
 /** Why a train doesn't take you to `toName`, by how the board matched it. */

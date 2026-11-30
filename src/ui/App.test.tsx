@@ -6,6 +6,7 @@ import { App } from "./App.tsx";
 import { loadTimetable } from "./data/timetable.ts";
 import { startState } from "./state.ts";
 import { writeRecents } from "./storage.ts";
+import { itemAt } from "./itemAt.ts";
 
 /** Answers each fetch with the next response in turn. */
 function mockFetch(...responses: (() => Response)[]) {
@@ -196,7 +197,7 @@ describe("once the timetable is ready", () => {
   test("won't let To be the From station, and clears To when From takes its station", async () => {
     await open("?from=SSS&to=LRA");
     fireEvent.input(picker("To"), { target: { value: "southern" } });
-    const [same] = screen.getAllByRole("option");
+    const same = itemAt(screen.getAllByRole("option"), 0);
     expect(same.getAttribute("aria-disabled")).toBe("true");
     expect(same.textContent).toContain("same as From");
     fireEvent.keyDown(picker("To"), { key: "Escape" });

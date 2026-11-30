@@ -4,6 +4,7 @@ import { rideOn, stoppingPattern } from "../core/stops.ts";
 import { dayOffset, formatClock, formatDay, melbourneParts, serviceInstant } from "../core/time.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { DayMark } from "./DepartureRow.tsx";
+import { itemAt } from "./itemAt.ts";
 import { from, to } from "./state.ts";
 import type { TripRef } from "../core/query.ts";
 import { openerOf, useTripParam } from "./useTripParam.ts";
@@ -89,17 +90,17 @@ function TripStops({
   const fromIdx = index.stationByCode.get(from.value ?? "");
   const toIdx = index.stationByCode.get(to.value ?? "");
   const { boardIdx, alightIdx } = rideOn(timetable, tripIdx, fromIdx, toIdx);
-  const stops = timetable.trips[tripIdx][5];
+  const stops = itemAt(timetable.trips, tripIdx)[5];
   // The departure the dialog is headed with: from the From station if you board there,
   // otherwise from where the train starts. Days count from the date it leaves, as in the
   // list it was opened from.
   const headIdx = Math.max(boardIdx, 0);
-  const date = melbourneParts(serviceInstant(serviceDate, stops[headIdx][2])).date;
+  const date = melbourneParts(serviceInstant(serviceDate, itemAt(stops, headIdx)[2])).date;
   const pattern = stoppingPattern(timetable, tripIdx, serviceDate, boardIdx, {
     alightIdx,
     relativeToDate: date,
   });
-  const headStop = pattern.stops[headIdx];
+  const headStop = itemAt(pattern.stops, headIdx);
   const passed = pattern.stops.filter((stop) => stop.passed);
   const rest = pattern.stops.slice(passed.length);
   const last = stops.length - 1;
@@ -108,7 +109,7 @@ function TripStops({
     <StopRow
       key={stop.station}
       stop={stop}
-      name={timetable.stations[stop.station].name}
+      name={itemAt(timetable.stations, stop.station).name}
       date={date}
       first={i === 0}
       last={i === last}

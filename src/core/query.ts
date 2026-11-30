@@ -50,7 +50,7 @@ export function parseQuery(search: string): Query {
   const atText = params.get("at");
   const at = atText === null ? undefined : parseLocalDateTime(atText);
   const view = params.get("view");
-  const trip = TRIP_PATTERN.exec(params.get("trip")?.trim() ?? "");
+  const [, tripDate, trainNo] = TRIP_PATTERN.exec(params.get("trip")?.trim() ?? "") ?? [];
   if (from !== undefined) {
     query.from = from;
   }
@@ -64,8 +64,13 @@ export function parseQuery(search: string): Query {
     query.view = view;
   }
   // A date that doesn't exist, such as 20261131, doesn't survive a round trip.
-  if (trip !== null && addDays(trip[1], 0) === trip[1] && TRAIN_NUMBER_PATTERN.test(trip[2])) {
-    query.trip = { date: trip[1], trainNo: trip[2] };
+  if (
+    tripDate !== undefined &&
+    trainNo !== undefined &&
+    addDays(tripDate, 0) === tripDate &&
+    TRAIN_NUMBER_PATTERN.test(trainNo)
+  ) {
+    query.trip = { date: tripDate, trainNo };
   }
   return query;
 }

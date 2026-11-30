@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
 import type { View } from "../core/query.ts";
+import { itemAt } from "./itemAt.ts";
 import { view } from "./state.ts";
 
 const TABS: { id: View; label: string }[] = [
@@ -16,7 +17,7 @@ const TABS: { id: View; label: string }[] = [
 export function ViewTabs({ children }: { children: ComponentChildren }) {
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const choose = (index: number) => {
-    const tab = TABS[(index + TABS.length) % TABS.length];
+    const tab = itemAt(TABS, (index + TABS.length) % TABS.length);
     view.value = tab.id;
     tabs.current[TABS.indexOf(tab)]?.focus();
   };

@@ -2,6 +2,7 @@ import { useEffect } from "preact/hooks";
 import type { StationIndex } from "../core/stationIndex.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { DepartureList } from "./DepartureList.tsx";
+import { itemAt } from "./itemAt.ts";
 import { JourneyRow } from "./JourneyRow.tsx";
 import { ResultsHeading } from "./ResultsHeading.tsx";
 import { at, from, now, rememberPair, to } from "./state.ts";
@@ -28,7 +29,8 @@ export function TrainsView({ timetable, index }: { timetable: Timetable; index: 
     <>
       <TimeControl timetable={timetable} />
       <ResultsHeading>
-        Trains from {timetable.stations[fromIdx].name} to {timetable.stations[toIdx].name}
+        Trains from {itemAt(timetable.stations, fromIdx).name} to{" "}
+        {itemAt(timetable.stations, toIdx).name}
       </ResultsHeading>
       <TrainList key={key} timetable={timetable} index={index} from={fromIdx} to={toIdx} />
     </>
@@ -49,8 +51,8 @@ function TrainList({
   const chosen = at.value;
   const current = now.value;
   const list = useJourneys(timetable, index.stationTrips, fromIdx, toIdx, chosen, current, PAGE);
-  const fromStation = timetable.stations[fromIdx];
-  const toStation = timetable.stations[toIdx];
+  const fromStation = itemAt(timetable.stations, fromIdx);
+  const toStation = itemAt(timetable.stations, toIdx);
   const found = list.items.length > 0;
 
   // A pair goes into the recent searches once it's seen to have trains.

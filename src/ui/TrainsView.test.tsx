@@ -8,6 +8,7 @@ import { App } from "./App.tsx";
 import { loadTimetable } from "./data/timetable.ts";
 import { JourneyRow } from "./JourneyRow.tsx";
 import { at, recents, startState } from "./state.ts";
+import { itemAt } from "./itemAt.ts";
 
 vi.mock(import("../core/search.ts"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -74,7 +75,7 @@ describe("with both stations chosen", () => {
       "21:15",
       "22:00",
     ]);
-    const first = rows()[0];
+    const first = itemAt(rows(), 0);
     expect(first.querySelector(".journey-terminal")?.textContent).toBe("Waurn Ponds");
     expect(first.querySelector(".journey-countdown")?.textContent).toBe("in 12 min");
     expect(first.querySelector(".journey-detail")?.textContent).toBe("arr Lara 18:55 · 43 min");
@@ -113,15 +114,15 @@ describe("with both stations chosen", () => {
     await open("?from=SSS&to=LRA");
     fireEvent.click(screen.getByRole("button", { name: "Earlier trains" }));
     expect(times().slice(0, 5)).toEqual(["17:12", "17:29", "17:45", "17:52", "18:12"]);
-    expect(rows()[0].querySelector(".journey")?.classList.contains("departed")).toBe(true);
-    expect(rows()[0].querySelector(".journey-countdown")?.textContent).toBe("departed");
-    expect(rows()[4].querySelector(".journey")?.classList.contains("departed")).toBe(false);
+    expect(itemAt(rows(), 0).querySelector(".journey")?.classList.contains("departed")).toBe(true);
+    expect(itemAt(rows(), 0).querySelector(".journey-countdown")?.textContent).toBe("departed");
+    expect(itemAt(rows(), 4).querySelector(".journey")?.classList.contains("departed")).toBe(false);
   });
 
   test("marks a train departed once it leaves, and drops it two minutes later", async () => {
     await open("?from=SSS&to=LRA");
     advance(13 * MINUTE);
-    const first = rows()[0];
+    const first = itemAt(rows(), 0);
     expect(first.querySelector(".journey-time")?.textContent).toBe("18:12");
     expect(first.querySelector(".journey")?.classList.contains("departed")).toBe(true);
     expect(first.querySelector(".journey-countdown")?.textContent).toBe("departed");
@@ -161,7 +162,7 @@ describe("with both stations chosen", () => {
     earlier.focus();
     fireEvent.click(earlier);
     expect(screen.queryByRole("button", { name: "Earlier trains" })).toBeNull();
-    expect(document.activeElement).toBe(within(rows()[0]).getByRole("button"));
+    expect(document.activeElement).toBe(within(itemAt(rows(), 0)).getByRole("button"));
   });
 
   test("adds the pair to the recent searches once it has trains", async () => {

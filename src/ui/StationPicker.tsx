@@ -31,7 +31,9 @@ interface Group {
 
 /** "Geelong line", or "Ballarat · Bendigo lines" for a station on more than one. */
 function linesText(station: Station, lines: readonly string[]): string {
-  const names = station.lines.map((line) => lines[line]).toSorted((a, b) => a.localeCompare(b));
+  const names = station.lines
+    .flatMap((line) => lines[line] ?? [])
+    .toSorted((a, b) => a.localeCompare(b));
   if (names.length === 0) {
     return "";
   }
@@ -123,7 +125,10 @@ export function StationPicker({
       return [
         {
           label: undefined,
-          options: matches.map((match) => option(stations[match.index], match.highlight)),
+          options: matches.flatMap((match) => {
+            const station = stations[match.index];
+            return station === undefined ? [] : [option(station, match.highlight)];
+          }),
         },
       ];
     }
@@ -158,7 +163,7 @@ export function StationPicker({
   /** The first or last option that can be picked, searching from `start` by `step`. */
   const enabledFrom = (list: readonly Option[], start: number, step: 1 | -1): number => {
     for (let at = start; at >= 0 && at < list.length; at += step) {
-      if (!list[at].disabled) {
+      if (list[at]?.disabled === false) {
         return at;
       }
     }
@@ -182,7 +187,7 @@ export function StationPicker({
       setActive(chosenAt);
     } else {
       setActive(
-        chosenAt >= 0 && !list[chosenAt].disabled
+        list[chosenAt]?.disabled === false
           ? chosenAt
           : enabledFrom(list, step === 1 ? 0 : list.length - 1, step),
       );
@@ -198,7 +203,7 @@ export function StationPicker({
 
   const pick = (position: number) => {
     const option = options[position];
-    if (option.disabled) {
+    if (option === undefined || option.disabled) {
       return;
     }
     close();

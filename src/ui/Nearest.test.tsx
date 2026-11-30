@@ -5,6 +5,7 @@ import { parseTimetable } from "../core/timetable.ts";
 import { act } from "../test/act.ts";
 import { SearchForm } from "./SearchForm.tsx";
 import { from, setPair, to } from "./state.ts";
+import { itemAt } from "./itemAt.ts";
 
 const timetable = parseTimetable(realJson);
 
@@ -65,7 +66,7 @@ describe("finding the nearest station", () => {
     expect(geo.getCurrentPosition).not.toHaveBeenCalled();
     fireEvent.click(nearestButton());
     expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
-    expect(geo.getCurrentPosition.mock.calls[0][2]).toEqual({
+    expect(itemAt(geo.getCurrentPosition.mock.calls, 0)[2]).toEqual({
       enableHighAccuracy: false,
       maximumAge: 60_000,
       timeout: 10_000,
@@ -97,7 +98,7 @@ describe("finding the nearest station", () => {
     const geo = mockGeolocation();
     render(<SearchForm timetable={timetable} />);
     fireEvent.click(nearestButton());
-    const [firstSuccess] = geo.getCurrentPosition.mock.calls[0];
+    const [firstSuccess] = itemAt(geo.getCurrentPosition.mock.calls, 0);
     fireEvent.click(nearestButton());
     expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2);
     expect(nearestButton().getAttribute("aria-busy")).toBe("true");
@@ -257,14 +258,14 @@ describe("finding the nearest station", () => {
     const geo = mockGeolocation();
     render(<SearchForm timetable={timetable} />);
     fireEvent.click(fromInput());
-    const [first] = screen.getAllByRole("option");
+    const first = itemAt(screen.getAllByRole("option"), 0);
     expect(first.textContent).toContain("Nearest station");
     fireEvent.input(fromInput(), { target: { value: "lar" } });
     expect(screen.getAllByRole("option").map((option) => option.textContent)).not.toContain(
       expect.stringContaining("Nearest station"),
     );
     fireEvent.input(fromInput(), { target: { value: "" } });
-    fireEvent.click(screen.getAllByRole("option")[0]);
+    fireEvent.click(itemAt(screen.getAllByRole("option"), 0));
     expect(fromInput().getAttribute("aria-expanded")).toBe("false");
     expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
     geo.answer(NEAR_LARA);
@@ -275,7 +276,7 @@ describe("finding the nearest station", () => {
     mockGeolocation();
     render(<SearchForm timetable={timetable} />);
     fireEvent.click(screen.getByRole("combobox", { name: "To" }));
-    expect(screen.getAllByRole("option")[0].textContent).not.toContain("Nearest station");
+    expect(itemAt(screen.getAllByRole("option"), 0).textContent).not.toContain("Nearest station");
   });
 
   test("isn't offered when the browser has no geolocation", () => {
@@ -283,7 +284,7 @@ describe("finding the nearest station", () => {
     render(<SearchForm timetable={timetable} />);
     expect(screen.queryByRole("button", { name: "Nearest station" })).toBeNull();
     fireEvent.click(fromInput());
-    expect(screen.getAllByRole("option")[0].textContent).not.toContain("Nearest station");
+    expect(itemAt(screen.getAllByRole("option"), 0).textContent).not.toContain("Nearest station");
   });
 });
 
@@ -315,7 +316,7 @@ describe("inside another site's frame", () => {
     fireEvent.click(link);
     expect(link.href).toBe(location.href);
     fireEvent.click(fromInput());
-    expect(screen.getAllByRole("option")[0].textContent).not.toContain("Nearest station");
+    expect(itemAt(screen.getAllByRole("option"), 0).textContent).not.toContain("Nearest station");
     expect(geo.getCurrentPosition).not.toHaveBeenCalled();
   });
 });
