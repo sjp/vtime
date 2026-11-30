@@ -85,8 +85,13 @@ npm run dev
 (`.github/workflows/timetable.yml`) builds it from the GTFS Schedule feed every Sunday
 morning, Melbourne time, and publishes it with `feed-meta.json` (the feed's ETag and
 Last-Modified, the build time, trip and station counts, and the dates it covers) as assets
-of the GitHub Release tagged `timetable-data`. It skips the build when the feed's ETag
-hasn't changed, unless it is run by hand with **force**. If the build's sanity checks fail,
+of the GitHub Release tagged `timetable-data`. `feed-meta.json` also records a fingerprint
+of the build: the timetable format version and a hash of the build script and every module
+it imports (listed in `scripts/build-fingerprint.ts`). The workflow skips the build only
+when both the feed's ETag and that fingerprint are unchanged, unless it is run by hand with
+**force**. It also runs on every push to `main` that changes one of those files, so a fix to
+the build code is published and deployed without waiting for the feed to change. If the
+build's sanity checks fail,
 nothing is uploaded and the site keeps the last good timetable. The build runs with a
 read-only token and without npm install scripts; separate jobs that run only `gh` hold the
 write tokens that publish the release and start CI.
@@ -107,6 +112,13 @@ checks with `scripts/check-timetable.ts` that it is valid and covers today. Pull
 and branches build and test against the committed fixtures only. Each deploy also serves the
 hashed `assets/` bundles of the two deploys before it, so a browser still holding an older
 `index.html` (Pages lets it cache that for 10 minutes) doesn't get a blank page.
+
+A change to the timetable format (a new `FORMAT_VERSION` in `src/core/timetable.ts`) needs
+no manual step. Merge it as usual: the push starts both CI and the Timetable workflow. CI's
+deploy fails at the timetable check, with a message that the published timetable is in the
+old format, because the release still holds it. The Timetable run rebuilds the timetable in
+the new format, publishes it and starts CI again, and that run deploys. If the Timetable run
+didn't start or failed, run it by hand (**force** isn't needed).
 
 If a new timetable breaks the site, so that its deploys fail, roll back to the previous one:
 
