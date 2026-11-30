@@ -57,11 +57,16 @@ test("shows the heading, the scheduled-times-only disclaimer and the data attrib
   expect(screen.getByRole("heading", { level: 1, name: "vtime" })).toBeDefined();
   const footer = screen.getByRole("contentinfo");
   expect(footer.textContent).toContain(
-    "Timetable data © State of Victoria (Department of Transport and Planning), CC BY 4.0",
+    "Timetable data © State of Victoria (Department of Transport and Planning), adapted from its GTFS Schedule feed, CC BY 4.0.",
   );
-  expect(screen.getByRole("link", { name: "CC BY 4.0" }).getAttribute("href")).toBe(
-    "https://opendata.transport.vic.gov.au/",
-  );
+  const licence = screen.getByRole("link", { name: "CC BY 4.0" });
+  expect(licence.getAttribute("href")).toBe("https://creativecommons.org/licenses/by/4.0/");
+  const source = screen.getByRole("link", { name: "GTFS Schedule feed" });
+  expect(source.getAttribute("href")).toBe("https://opendata.transport.vic.gov.au/");
+  for (const link of [licence, source]) {
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  }
   expect(footer.textContent).toContain(
     "Scheduled times only. No platforms, delays or cancellations. Check vline.com.au before you travel.",
   );

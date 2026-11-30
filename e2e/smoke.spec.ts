@@ -30,10 +30,21 @@ test("the app loads the timetable without console errors or CSP violations", asy
   await expectReady(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("Choose where you're travelling from and to.")).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toContainText(
-    "Timetable data © State of Victoria (Department of Transport and Planning), CC BY 4.0",
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText(
+    "Timetable data © State of Victoria (Department of Transport and Planning), adapted from its GTFS Schedule feed, CC BY 4.0.",
   );
-  await expect(page.getByRole("contentinfo")).toContainText(
+  for (const [name, href] of [
+    ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+    ["GTFS Schedule feed", "https://opendata.transport.vic.gov.au/"],
+    ["vline.com.au", "https://www.vline.com.au/"],
+  ]) {
+    const link = footer.getByRole("link", { name });
+    await expect(link).toHaveAttribute("href", href);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  await expect(footer).toContainText(
     "Scheduled times only. No platforms, delays or cancellations.",
   );
 });

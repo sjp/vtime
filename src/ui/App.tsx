@@ -144,8 +144,9 @@ function Notice() {
 
 /**
  * The app has no live data, so it says so and points to V/Line for delays. The timetable
- * data is licensed CC BY 4.0, which requires the attribution wherever the data is shown.
- * Every version of the app must keep both.
+ * data is licensed CC BY 4.0, which requires the attribution wherever the data is shown,
+ * a link to the licence itself, and a note that the data was changed (the app shows a
+ * trimmed, transformed subset of the feed). Every version of the app must keep both.
  */
 function Footer() {
   return (
@@ -155,8 +156,19 @@ function Footer() {
         travel.
       </p>
       <p>
-        Timetable data © State of Victoria (Department of Transport and Planning),{" "}
-        <a href="https://opendata.transport.vic.gov.au/">CC BY 4.0</a>
+        Timetable data © State of Victoria (Department of Transport and Planning), adapted from its{" "}
+        <a href="https://opendata.transport.vic.gov.au/" target="_blank" rel="noopener noreferrer">
+          GTFS Schedule feed
+        </a>
+        ,{" "}
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          CC BY 4.0
+        </a>
+        .
       </p>
     </footer>
   );
