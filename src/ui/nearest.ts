@@ -23,6 +23,13 @@ const POSITION_OPTIONS: PositionOptions = {
   timeout: 10_000,
 };
 
+/**
+ * How long to wait for any answer before giving up. The position options' timeout only
+ * starts once permission is granted, so a permission prompt that's ignored, or dismissed in
+ * a way that answers neither callback, would otherwise leave the request busy for good.
+ */
+const WATCHDOG_MS = 20_000;
+
 /** GeolocationPositionError.PERMISSION_DENIED. */
 const PERMISSION_DENIED = 1;
 
@@ -32,7 +39,8 @@ export type NearestStatus =
   | { kind: "chosen"; name: string; km: number }
   | { kind: "far"; code: string; name: string; km: number }
   | { kind: "denied" }
-  | { kind: "failed" };
+  | { kind: "failed" }
+  | { kind: "unanswered" };
 
 /** Whether this browser can tell the page where it is. */
 export function canLocate(): boolean {
@@ -51,9 +59,16 @@ export function useNearest(
   const [status, setStatus] = useState<NearestStatus>({ kind: "idle" });
   /** Counts requests, so only the latest one's answer, while mounted, counts. */
   const request = useRef(0);
+  /** Gives up on the current request if the browser never answers it. */
+  const watchdog = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stopWatchdog = () => {
+    clearTimeout(watchdog.current);
+    watchdog.current = undefined;
+  };
   useLayoutEffect(
     () => () => {
       request.current++;
+      stopWatchdog();
     },
     [],
   );
@@ -70,17 +85,25 @@ export function useNearest(
     };
   }, [status]);
 
+  // Pressing the button while busy starts a fresh request, and the old one's answer is
+  // ignored, so a request the browser never answers can't hold the button busy.
   const locate = () => {
-    if (status.kind === "busy") {
-      return;
-    }
+    stopWatchdog();
     const id = ++request.current;
     setStatus({ kind: "busy" });
+    watchdog.current = setTimeout(() => {
+      watchdog.current = undefined;
+      if (id === request.current) {
+        request.current++;
+        setStatus({ kind: "unanswered" });
+      }
+    }, WATCHDOG_MS);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (id !== request.current) {
           return;
         }
+        stopWatchdog();
         const nearest = nearestStations({ stations }, coords.latitude, coords.longitude, 1).at(0);
         if (nearest === undefined) {
           setStatus({ kind: "failed" });
@@ -96,6 +119,7 @@ export function useNearest(
       },
       (error) => {
         if (id === request.current) {
+          stopWatchdog();
           setStatus({ kind: error.code === PERMISSION_DENIED ? "denied" : "failed" });
         }
       },

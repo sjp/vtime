@@ -81,7 +81,7 @@ describe("finding the nearest station", () => {
     );
   });
 
-  test("is busy while waiting, and doesn't ask again if pressed meanwhile", () => {
+  test("is busy while waiting", () => {
     const geo = mockGeolocation();
     render(<SearchForm timetable={timetable} />);
     expect(nearestButton().getAttribute("aria-busy")).toBe("false");
@@ -89,9 +89,77 @@ describe("finding the nearest station", () => {
     expect(nearestButton().getAttribute("aria-busy")).toBe("true");
     expect(nearestButton().querySelector(".spinner")).not.toBeNull();
     expect(liveText()).toBe("Finding your location…");
-    fireEvent.click(nearestButton());
-    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
     geo.answer(NEAR_LARA);
+    expect(nearestButton().getAttribute("aria-busy")).toBe("false");
+  });
+
+  test("asks afresh if pressed while busy, and ignores the first request's answer", () => {
+    const geo = mockGeolocation();
+    render(<SearchForm timetable={timetable} />);
+    fireEvent.click(nearestButton());
+    const [firstSuccess] = geo.getCurrentPosition.mock.calls[0];
+    fireEvent.click(nearestButton());
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2);
+    expect(nearestButton().getAttribute("aria-busy")).toBe("true");
+    act(() => {
+      firstSuccess({ coords: NEAR_LARA, timestamp: Date.now() } as GeolocationPosition);
+    });
+    expect(from.value).toBeUndefined();
+    expect(nearestButton().getAttribute("aria-busy")).toBe("true");
+    geo.answer(IN_THE_BAY);
+    expect(liveText()).toContain("Nearest station is Little River");
+  });
+
+  test("gives up after 20 s with no answer, and suggests checking the permission", () => {
+    const geo = mockGeolocation();
+    render(<SearchForm timetable={timetable} />);
+    fireEvent.click(nearestButton());
+    act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(nearestButton().getAttribute("aria-busy")).toBe("true");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(nearestButton().getAttribute("aria-busy")).toBe("false");
+    expect(liveText()).toBe(
+      "Couldn't get your location. Check that location is allowed for this site.",
+    );
+    geo.answer(NEAR_LARA);
+    expect(from.value).toBeUndefined();
+    fireEvent.click(nearestButton());
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2);
+    expect(nearestButton().getAttribute("aria-busy")).toBe("true");
+    geo.answer(NEAR_LARA);
+    expect(from.value).toBe("LRA");
+  });
+
+  test("doesn't give up on a request once it's answered", () => {
+    const geo = mockGeolocation();
+    render(<SearchForm timetable={timetable} />);
+    fireEvent.click(nearestButton());
+    geo.fail(1);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(liveText()).toBe("Location is off for this site");
+  });
+
+  test("times each request from when it was asked for", () => {
+    mockGeolocation();
+    render(<SearchForm timetable={timetable} />);
+    fireEvent.click(nearestButton());
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    fireEvent.click(nearestButton());
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(nearestButton().getAttribute("aria-busy")).toBe("true");
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
     expect(nearestButton().getAttribute("aria-busy")).toBe("false");
   });
 
@@ -180,6 +248,7 @@ describe("finding the nearest station", () => {
     const { unmount } = render(<SearchForm timetable={timetable} />);
     fireEvent.click(nearestButton());
     unmount();
+    expect(vi.getTimerCount()).toBe(0);
     geo.answer(NEAR_LARA);
     expect(from.value).toBeUndefined();
   });

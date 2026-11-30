@@ -76,6 +76,9 @@ export function NearestNotice({
     case "failed":
       text = "Couldn't get your location";
       break;
+    case "unanswered":
+      text = "Couldn't get your location. Check that location is allowed for this site.";
+      break;
     case "idle":
   }
   const dismissable = status.kind !== "idle" && status.kind !== "busy";
