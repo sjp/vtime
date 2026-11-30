@@ -177,7 +177,7 @@ describe("the departure time", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const field = screen.getByLabelText<HTMLInputElement>("Depart after");
+    const field = screen.getByLabelText<HTMLInputElement>(/^Depart after/);
     expect(field.value).toBe("2026-11-30T18:00");
     expect(field.min).toBe("2026-11-29T00:00");
     expect(field.max).toBe("2026-12-01T23:59");
@@ -193,7 +193,7 @@ describe("the departure time", () => {
   test("ignores a time outside the timetable, and says why", async () => {
     await open("?from=SSS&to=LRA");
     fireEvent.click(screen.getByRole("button", { name: "Departing: Now" }));
-    const field = screen.getByLabelText("Depart after");
+    const field = screen.getByLabelText(/^Depart after/);
     fireEvent.input(field, { target: { value: "2026-12-05T07:00" } });
     expect(at.value).toBeUndefined();
     const note = () => document.getElementById(field.getAttribute("aria-describedby") ?? "");

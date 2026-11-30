@@ -532,6 +532,12 @@ input::placeholder {
   color: var(--fg);
 }
 
+/* Says the times are Melbourne time, on a device in another time zone. */
+.zone-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* Why a date typed in the field isn't searched. It stays in the page while empty, so
    screen readers announce it, but takes no room. */
 .time-note {

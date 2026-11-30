@@ -3,6 +3,7 @@ import {
   formatClock,
   formatDay,
   formatLocalDateTime,
+  isDeviceInMelbourneZone,
   melbourneParts,
   parseLocalDateTime,
 } from "../core/time.ts";
@@ -16,10 +17,18 @@ function localValue(date: string, time: string): string {
 }
 
 /**
+ * Whether times need labelling as Melbourne time, read once when the app starts: on a
+ * device in another zone, such as Perth or Brisbane, an unlabelled time would read as
+ * local time.
+ */
+const labelZone = !isDeviceInMelbourneZone();
+
+/**
  * The time to list trains from: a button that reads "Now", or the chosen date and time,
  * and opens a native date and time field (which phones show as their own picker) with a
  * button to go back to now. Times are Melbourne times, limited to the dates the timetable
  * covers. A date typed outside them is left out of the search, and the field says why.
+ * On a device not on Melbourne time, a note says the times are Melbourne time.
  */
 export function TimeControl({ timetable }: { timetable: Timetable }) {
   const [open, setOpen] = useState(false);
@@ -69,9 +78,10 @@ export function TimeControl({ timetable }: { timetable: Timetable }) {
           : `${formatDay(melbourneParts(chosen).date)} ${formatClock(chosen)}`}
         <span aria-hidden="true"> ▾</span>
       </button>
+      {labelZone && <p class="zone-note">Times are Melbourne time</p>}
       <div id={panelId} class="time-panel" hidden={!open}>
         <label>
-          Depart after
+          {labelZone ? "Depart after (Melbourne time)" : "Depart after"}
           <input
             type="datetime-local"
             min={min}
