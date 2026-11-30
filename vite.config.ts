@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { devTimetableHint } from "./config/devTimetable.ts";
+import { firstEntry } from "./config/firstEntry.ts";
 import { linkPreview } from "./config/linkPreview.ts";
 
 /**
@@ -83,10 +84,13 @@ export default defineConfig({
     preact({ reactAliasesEnabled: false }),
     contentSecurityPolicy(),
     linkPreview(),
+    // Starts downloading the timetable while the app's script is still on its way.
+    firstEntry("timetable", "src/earlyTimetable.ts"),
     devTimetableHint(fileURLToPath(new URL("public/timetable.json", import.meta.url))),
   ],
-  // Never inline assets as data: URLs, which the CSP blocks. The build is a single chunk
-  // with nothing to preload, so it doesn't need Vite's modulepreload polyfill.
+  // Never inline assets as data: URLs, which the CSP blocks. The app and the script that
+  // starts the timetable download share no code, so nothing needs Vite's modulepreload
+  // polyfill.
   build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } },
   // Agent worktrees live under .claude/; keep their copies of the tests out of the run.
   // e2e/ is reserved for Playwright browser tests.
