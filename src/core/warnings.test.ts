@@ -1,0 +1,137 @@
+import { describe, expect, test } from "vitest";
+import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
+import { parseLocalDateTime } from "./time.ts";
+import { parseTimetable, type Service, type Timetable, type Trip } from "./timetable.ts";
+import { medianTripsByWeekday, warningsFor } from "./warnings.ts";
+
+const real = parseTimetable(realJson);
+
+function at(localTime: string): number {
+  const instant = parseLocalDateTime(localTime);
+  if (instant === undefined) {
+    throw new Error(`Not a Melbourne date and time: ${localTime}`);
+  }
+  return instant;
+}
+
+/**
+ * A timetable covering four weeks from Monday 2027-03-01, built just after midnight
+ * Melbourne time on its first day: `weekday` trips every weekday and `weekend` trips at
+ * weekends, with the weekday service removed on `removed` and `extra` trips running in
+ * its place.
+ */
+function quietDayTimetable({
+  weekday,
+  weekend,
+  extra,
+  removed,
+}: {
+  weekday: number;
+  weekend: number;
+  extra: number;
+  removed: string;
+}): Timetable {
+  const service = (days: string, remove: string[], add: string[]): Service => ({
+    days,
+    start: "20270301",
+    end: "20270328",
+    add,
+    remove,
+  });
+  const trips = (serviceId: string, count: number): Trip[] =>
+    Array.from({ length: count }, (_, n) => [serviceId, 0, 0, "Somewhere", String(n), []]);
+  return {
+    ...real,
+    generated: "2027-02-28T13:30:00.000Z",
+    validFrom: "20270301",
+    validTo: "20270328",
+    services: {
+      WK: service("1111100", [removed], []),
+      WE: service("0000011", [], []),
+      SUB: service("0000000", [], [removed]),
+    },
+    trips: [...trips("WK", weekday), ...trips("WE", weekend), ...trips("SUB", extra)],
+  };
+}
+
+describe("warningsFor on the real feed published 2026-11-27", () => {
+  test("warns of nothing on a covered date two days after the build", () => {
+    expect(warningsFor(real, "20261130", at("2026-11-30T18:00"))).toEqual([]);
+  });
+
+  test("says there's no data after the last covered date", () => {
+    expect(warningsFor(real, "20261202", at("2026-11-30T18:00"))).toEqual([
+      { kind: "after-data", validTo: "20261201" },
+    ]);
+  });
+
+  test("says there's no data before the first covered date", () => {
+    expect(warningsFor(real, "20261128", at("2026-11-28T18:00"))).toEqual([
+      { kind: "before-data", validFrom: "20261129" },
+    ]);
+  });
+
+  test("doesn't call the data stale at exactly 21 days old", () => {
+    const built = Date.parse(real.generated);
+    expect(warningsFor(real, "20261130", built + 21 * 24 * 3600_000)).toEqual([]);
+  });
+
+  test("calls the data stale once it's over 21 days old, counting whole days", () => {
+    const built = Date.parse(real.generated);
+    expect(warningsFor(real, "20261130", built + 21 * 24 * 3600_000 + 1)).toEqual([
+      { kind: "stale", days: 21 },
+    ]);
+    expect(warningsFor(real, "20261130", built + 23.5 * 24 * 3600_000)).toEqual([
+      { kind: "stale", days: 23 },
+    ]);
+  });
+
+  test("puts a date outside the data before stale data", () => {
+    expect(warningsFor(real, "20261223", at("2026-12-23T08:00"))).toEqual([
+      { kind: "after-data", validTo: "20261201" },
+      { kind: "stale", days: 24 },
+    ]);
+  });
+});
+
+describe("warningsFor a date with fewer trains than usual", () => {
+  test("takes the median of each weekday across the dates covered", () => {
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 1, removed: "20270309" });
+    // Tuesdays run 10, 1, 10 and 10 trips, so their median is 10.
+    expect(medianTripsByWeekday(timetable)).toEqual([10, 10, 10, 10, 10, 4, 4]);
+  });
+
+  test("warns when a date has under 60% of its weekday's median", () => {
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 5, removed: "20270309" });
+    expect(warningsFor(timetable, "20270309", at("2027-03-09T08:00"))).toEqual([
+      { kind: "few-trains", date: "20270309" },
+    ]);
+  });
+
+  test("doesn't warn at exactly 60% of the median", () => {
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 6, removed: "20270309" });
+    expect(warningsFor(timetable, "20270309", at("2027-03-09T08:00"))).toEqual([]);
+  });
+
+  test("compares a date only with the same weekday", () => {
+    // A weekend day's 4 trips are well under a weekday's 10, but usual for a weekend.
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 5, removed: "20270309" });
+    expect(warningsFor(timetable, "20270313", at("2027-03-13T08:00"))).toEqual([]);
+    expect(warningsFor(timetable, "20270310", at("2027-03-10T08:00"))).toEqual([]);
+  });
+
+  test("puts stale data before fewer trains than usual", () => {
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 0, removed: "20270322" });
+    expect(warningsFor(timetable, "20270322", at("2027-03-22T08:00"))).toEqual([
+      { kind: "stale", days: 21 },
+      { kind: "few-trains", date: "20270322" },
+    ]);
+  });
+
+  test("doesn't also warn of few trains on a date outside the data", () => {
+    const timetable = quietDayTimetable({ weekday: 10, weekend: 4, extra: 5, removed: "20270309" });
+    expect(warningsFor(timetable, "20270329", at("2027-03-09T08:00"))).toEqual([
+      { kind: "after-data", validTo: "20270328" },
+    ]);
+  });
+});
