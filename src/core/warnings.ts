@@ -1,20 +1,29 @@
 // What the app should warn about for a date, since it can't see live disruptions: a date
-// the timetable doesn't cover, timetable data old enough that the feed may have changed
-// since, and a date with far fewer trains than usual, which often means planned works
-// with replacement coaches the train timetable doesn't show.
+// the timetable doesn't cover, timetable data from a feed old enough and close enough to
+// its end that a newer one has probably been published, and a date with far fewer trains
+// than usual, which often means planned works with replacement coaches the train
+// timetable doesn't show.
 
 import { isDateCovered, tripsPerDay } from "./calendar.ts";
-import { addDays, formatDay, weekdayOf } from "./time.ts";
+import { addDays, formatDay, melbourneParts, weekdayOf } from "./time.ts";
 import type { Timetable } from "./timetable.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * How old the data can be before it may be out of date. The data is rebuilt whenever a
- * weekly check finds the feed has changed, so with a weekly feed it's normally under about
- * 14 days old; older than this means the check or the feed has stalled.
+ * How long ago the feed can have last changed before the data may be out of date. The
+ * feed usually changes about weekly, and a weekly check rebuilds the data whenever it
+ * does, so a feed older than this has either stalled or simply not needed changing.
  */
 const STALE_DAYS = 21;
+
+/**
+ * An old feed is only called out of date once the data effectively ends within this many
+ * days. A feed that still covers the weeks ahead is most likely unchanged because nothing
+ * changed, as over the holidays, since the weekly check would have picked up a newer one;
+ * a feed running out without being replaced means the feed or the check has stalled.
+ */
+const STALE_WITHIN_DAYS = 14;
 
 /** A date with fewer trips than this share of its weekday's median is unusually quiet. */
 const FEW_TRIPS_SHARE = 0.6;
@@ -49,7 +58,10 @@ export type Warning =
   | { kind: "after-data"; lastDate: string }
   /** The date is before the first date the data covers. */
   | { kind: "before-data"; validFrom: string }
-  /** The data was built `days` whole days ago. */
+  /**
+   * The feed the data was built from last changed `days` whole days ago, and the data
+   * effectively ends within two weeks.
+   */
   | { kind: "stale"; days: number }
   /** The date has unusually few trips. */
   | { kind: "few-trains"; date: string };
@@ -119,6 +131,15 @@ export function effectiveLastDate(timetable: Timetable): string {
 }
 
 /**
+ * When the feed the data was built from last changed: its Last-Modified header, or the
+ * build time when the feed didn't send one.
+ */
+function feedTime(timetable: Timetable): number {
+  const modified = Date.parse(timetable.feed.lastModified);
+  return Number.isNaN(modified) ? Date.parse(timetable.generated) : modified;
+}
+
+/**
  * The warnings for viewing a YYYYMMDD date at the instant `now`, worst first: the date is
  * outside the data, the data is stale, then the date has fewer trains than usual.
  */
@@ -131,8 +152,9 @@ export function warningsFor(timetable: Timetable, date: string, now: number): Wa
   } else if (date < timetable.validFrom) {
     warnings.push({ kind: "before-data", validFrom: timetable.validFrom });
   }
-  const age = now - Date.parse(timetable.generated);
-  if (age > STALE_DAYS * DAY_MS) {
+  const age = now - feedTime(timetable);
+  const endingSoon = lastDate < addDays(melbourneParts(now).date, STALE_WITHIN_DAYS);
+  if (age > STALE_DAYS * DAY_MS && endingSoon) {
     warnings.push({ kind: "stale", days: Math.floor(age / DAY_MS) });
   }
   // A date outside the data has no trips at all, which the first warning already explains.

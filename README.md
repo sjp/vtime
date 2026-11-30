@@ -24,9 +24,11 @@ at Lara, while every Waurn Ponds train stops at both.
 - Times start from now in Melbourne time, or from any date and time you choose, with
   buttons for earlier and later trains.
 - Tap a train to see its whole stopping pattern.
-- It warns when the date is outside the timetable it has, when that timetable is more
-  than 21 days old, and when a date has under 60 % of the usual number of trains for
-  its weekday, which usually means planned works with replacement coaches.
+- It warns when the date is outside the timetable it has, when the feed that timetable
+  came from last changed more than 21 days ago and the timetable ends within two weeks
+  (a feed that still covers the weeks ahead is most likely just unchanged), and when a
+  date has under 60 % of the usual number of trains for its weekday, which usually means
+  planned works with replacement coaches.
 - The search lives in the address, so it can be bookmarked or shared, and the app
   reopens on your last pair of stations.
 

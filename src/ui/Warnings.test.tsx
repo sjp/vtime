@@ -41,15 +41,16 @@ test("says there's no data after the last date for a chosen date past it", () =>
   expect(banners()).toEqual(["No timetable data after Tue 1 Dec 2026."]);
 });
 
-test("says the data may be out of date once it's over 21 days old, as the clock moves on", () => {
-  const built = Date.parse(real.generated);
-  // The chosen date keeps the date inside the data, so only the age matters.
+test("says the data may be out of date once the feed is over 21 days old and the data ends soon", () => {
+  const modified = Date.parse(real.feed.lastModified);
+  // The chosen date keeps the date inside the data, which has ended by then, so only the
+  // feed's age matters.
   at.value = instant("2026-11-30T18:00");
-  now.value = built + 21 * DAY;
+  now.value = modified + 21 * DAY;
   render(<Warnings timetable={real} active />);
   expect(banners()).toEqual([]);
   act(() => {
-    now.value = built + 23 * DAY + 1;
+    now.value = modified + 23 * DAY + 1;
   });
   expect(banners()).toEqual(["Timetable data last updated 23 days ago; it may be out of date."]);
 });

@@ -25,7 +25,7 @@ test("explains why a date typed after the timetable's last date isn't searched",
   await expect(page.locator(".journey").first()).toContainText("07:05");
 });
 
-test.describe("22 days after the timetable was built", () => {
+test.describe("22 days after the feed last changed, with the data ending soon", () => {
   test.use({ melbourneTime: "2026-12-20T18:00" });
 
   test("says the data may be out of date, above the trains and the board", async ({ page }) => {

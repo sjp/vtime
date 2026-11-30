@@ -20,8 +20,8 @@ function at(localTime: string): number {
 }
 
 /**
- * A timetable covering four weeks from Monday 2027-03-01, built just after midnight
- * Melbourne time on its first day: `weekday` trips every weekday and `weekend` trips at
+ * A timetable covering four weeks from Monday 2027-03-01, from a feed published and built
+ * just after midnight Melbourne time on its first day: `weekday` trips every weekday and `weekend` trips at
  * weekends, with the weekday service removed on `removed` and `extra` trips running in
  * its place.
  */
@@ -48,6 +48,7 @@ function quietDayTimetable({
   return {
     ...real,
     generated: "2027-02-28T13:30:00.000Z",
+    feed: { etag: "", lastModified: "Sun, 28 Feb 2027 13:30:00 GMT" },
     validFrom: "20270301",
     validTo: "20270328",
     services: {
@@ -76,13 +77,13 @@ describe("warningsFor on the real feed published 2026-11-27", () => {
     ]);
   });
 
-  test("doesn't call the data stale at exactly 21 days old", () => {
-    const built = Date.parse(real.generated);
+  test("doesn't call the data stale at exactly 21 days after the feed changed", () => {
+    const built = Date.parse(real.feed.lastModified);
     expect(warningsFor(real, "20261130", built + 21 * 24 * 3600_000)).toEqual([]);
   });
 
-  test("calls the data stale once it's over 21 days old, counting whole days", () => {
-    const built = Date.parse(real.generated);
+  test("calls the data stale once the feed is over 21 days old, counting whole days", () => {
+    const built = Date.parse(real.feed.lastModified);
     expect(warningsFor(real, "20261130", built + 21 * 24 * 3600_000 + 1)).toEqual([
       { kind: "stale", days: 21 },
     ]);
@@ -145,7 +146,8 @@ describe("warningsFor a date with fewer trains than usual", () => {
  * A timetable whose main services run 12 weeks from Monday 2027-01-04 to Sunday
  * 2027-03-28, 10 trips each weekday and 4 each weekend day, with the weekday service
  * removed on Tuesday 2027-01-26. One more service runs a single trip every day until
- * 2027-12-31, so the data nominally covers the whole year.
+ * 2027-12-31, so the data nominally covers the whole year. The feed was published and
+ * built on Sunday 2027-01-03.
  */
 function longRunningTimetable(): Timetable {
   const service = (days: string, end: string, remove: string[]): Service => ({
@@ -160,6 +162,7 @@ function longRunningTimetable(): Timetable {
   return {
     ...real,
     generated: "2027-01-03T13:30:00.000Z",
+    feed: { etag: "", lastModified: "Sun, 03 Jan 2027 13:30:00 GMT" },
     validFrom: "20270104",
     validTo: "20271231",
     services: {
@@ -223,5 +226,41 @@ describe("outsideDataText", () => {
     ["on a covered date", "20261201", undefined],
   ])("%s", (_label, date, expected) => {
     expect(outsideDataText(real, date)).toBe(expected);
+  });
+});
+
+describe("warningsFor an old feed", () => {
+  test("doesn't call an unchanged feed out of date while the data covers the next two weeks", () => {
+    // The feed is over nine weeks old, but the data runs to 2027-03-28.
+    expect(warningsFor(longRunningTimetable(), "20270314", at("2027-03-14T23:59"))).toEqual([]);
+  });
+
+  test("calls an old feed out of date once the data ends within two weeks", () => {
+    expect(warningsFor(longRunningTimetable(), "20270315", at("2027-03-15T08:00"))).toEqual([
+      { kind: "stale", days: 70 },
+    ]);
+  });
+
+  test("goes by when the feed last changed, not when the data was built", () => {
+    const rebuilt = { ...real, generated: "2026-12-20T00:00:00.000Z" };
+    expect(warningsFor(rebuilt, "20261130", at("2026-12-21T08:00"))).toEqual([
+      { kind: "stale", days: 22 },
+    ]);
+    const republished = {
+      ...real,
+      feed: { ...real.feed, lastModified: "Sun, 20 Dec 2026 00:00:00 GMT" },
+    };
+    expect(warningsFor(republished, "20261130", at("2026-12-21T08:00"))).toEqual([]);
+  });
+
+  test("goes by the build time when the feed sent no Last-Modified", () => {
+    const unknown = {
+      ...real,
+      generated: "2026-11-25T00:00:00.000Z",
+      feed: { ...real.feed, lastModified: "" },
+    };
+    expect(warningsFor(unknown, "20261130", at("2026-12-21T08:00"))).toEqual([
+      { kind: "stale", days: 25 },
+    ]);
   });
 });
