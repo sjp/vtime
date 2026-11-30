@@ -34,7 +34,7 @@ test("the app loads the timetable without console errors or CSP violations", asy
     "Timetable data © State of Victoria (Department of Transport and Planning), CC BY 4.0",
   );
   await expect(page.getByRole("contentinfo")).toContainText(
-    "Timetable only: no live delays, cancellations or platforms.",
+    "Scheduled times only. No platforms, delays or cancellations.",
   );
 });
 

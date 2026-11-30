@@ -52,7 +52,7 @@ async function open(search = ""): Promise<void> {
   render(<App />);
 }
 
-test("shows the heading, the timetable-only disclaimer and the data attribution", () => {
+test("shows the heading, the scheduled-times-only disclaimer and the data attribution", () => {
   render(<App />);
   expect(screen.getByRole("heading", { level: 1, name: "vtime" })).toBeDefined();
   const footer = screen.getByRole("contentinfo");
@@ -62,10 +62,14 @@ test("shows the heading, the timetable-only disclaimer and the data attribution"
   expect(screen.getByRole("link", { name: "CC BY 4.0" }).getAttribute("href")).toBe(
     "https://opendata.transport.vic.gov.au/",
   );
-  expect(footer.textContent).toContain("Timetable only: no live delays");
-  expect(screen.getByRole("link", { name: "vline.com.au" }).getAttribute("href")).toBe(
-    "https://www.vline.com.au/",
+  expect(footer.textContent).toContain(
+    "Scheduled times only. No platforms, delays or cancellations. Check vline.com.au before you travel.",
   );
+  const vline = screen.getByRole("link", { name: "vline.com.au" });
+  expect(vline.getAttribute("href")).toBe("https://www.vline.com.au/");
+  // It opens in a new tab, without giving V/Line's page a handle on this one.
+  expect(vline.getAttribute("target")).toBe("_blank");
+  expect(vline.getAttribute("rel")).toBe("noopener noreferrer");
 });
 
 test("is busy with a loading skeleton until the timetable is ready", async () => {

@@ -5,7 +5,7 @@ import { outsideDataText, warningsFor, type Warning } from "../core/warnings.ts"
 import { at, now } from "./state.ts";
 
 /** A link to V/Line's site, which has the live and planned changes this app can't show. */
-function VlineLink() {
+export function VlineLink() {
   return (
     <a href="https://www.vline.com.au/" target="_blank" rel="noopener noreferrer">
       vline.com.au

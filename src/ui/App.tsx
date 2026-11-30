@@ -9,6 +9,7 @@ import { dismissNotice, from, notice, to, view } from "./state.ts";
 import { StopsDialog } from "./StopsDialog.tsx";
 import { TrainsView } from "./TrainsView.tsx";
 import { ViewTabs } from "./ViewTabs.tsx";
+import { VlineLink } from "./Warnings.tsx";
 
 function retry() {
   void loadTimetable();
@@ -92,8 +93,8 @@ function Footer() {
   return (
     <footer class="app-footer">
       <p>
-        Timetable only: no live delays, cancellations or platforms. Check{" "}
-        <a href="https://www.vline.com.au/">vline.com.au</a> before you travel.
+        Scheduled times only. No platforms, delays or cancellations. Check <VlineLink /> before you
+        travel.
       </p>
       <p>
         Timetable data © State of Victoria (Department of Transport and Planning),{" "}
