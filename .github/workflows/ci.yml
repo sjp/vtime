@@ -39,6 +39,20 @@ jobs:
       - run: npm run build
         env:
           SITE_URL: https://sjp.github.io/vtime/
+      # Builds for pull requests and branches test against fixture data only. The deployed
+      # site serves the real timetable that the Timetable workflow publishes as a release
+      # asset, checked to be valid and to cover today before it goes live.
+      - name: Add the published timetable
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release download timetable-data --pattern timetable.json --dir dist; then
+            echo "::error::The timetable-data release has no timetable.json. Run the Timetable workflow once to bootstrap."
+            exit 1
+          fi
+          node scripts/check-timetable.ts dist/timetable.json
       - name: Get Playwright version
         id: playwright-version
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -56,6 +70,8 @@ jobs:
       - run: npm run test:browser
         env:
           E2E_DIST: dist
+          # The deployed build has the real timetable, so its tests check that too.
+          E2E_REAL_DATA: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '' }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
