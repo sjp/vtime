@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -234,6 +234,7 @@ const LIMITS: Limits = {
   minDays: 3,
   canaries: ["SSS", "GEL"],
   canaryDays: 7,
+  maxDrop: 0.25,
 };
 
 await test("sanity checks pass with limits that suit the fixture", () => {
@@ -299,6 +300,141 @@ await test("sanity checks fail on a train number used twice on one day", () => {
       `Train ${first[4]} runs more than once on 20261201`,
     ],
   );
+});
+
+await test("sanity checks fail when trips or stations fell by more than 25%", () => {
+  // The fixture has 233 trips and 23 stations: 233 is just over 75% of 310.
+  assert.deepEqual(sanityCheck(real, LIMITS, { trips: 310, stations: 30 }), []);
+  assert.deepEqual(sanityCheck(real, LIMITS, { trips: 311, stations: 23 }), [
+    "Trips fell from 311 to 233 since the previous build (25%, more than the 25% allowed). If the fall is real, run the Timetable workflow by hand with force set",
+  ]);
+  assert.deepEqual(sanityCheck(real, LIMITS, { trips: 466, stations: 46 }), [
+    "Trips fell from 466 to 233 since the previous build (50%, more than the 25% allowed). If the fall is real, run the Timetable workflow by hand with force set",
+    "Stations fell from 46 to 23 since the previous build (50%, more than the 25% allowed). If the fall is real, run the Timetable workflow by hand with force set",
+  ]);
+  // More trips or stations than before is fine.
+  assert.deepEqual(sanityCheck(real, LIMITS, { trips: 100, stations: 10 }), []);
+});
+
+await test("sanity checks fail when a canary station loses its trains in one direction", () => {
+  const away = { ...real, trips: real.trips.filter((trip) => trip[2] === 0) };
+  assert.deepEqual(sanityCheck(away, LIMITS), [
+    "Station SSS has no trains towards Melbourne in the 7 days from 20261129",
+    "Station GEL has no trains towards Melbourne in the 7 days from 20261129",
+  ]);
+  const towards = { ...real, trips: real.trips.filter((trip) => trip[2] === 1) };
+  assert.deepEqual(sanityCheck(towards, LIMITS), [
+    // Trains towards Melbourne end at Southern Cross, so none depart from it.
+    "Station SSS has no departures in the 7 days from 20261129",
+    "Station GEL has no trains away from Melbourne in the 7 days from 20261129",
+  ]);
+});
+
+await test("sanity checks fail on a day without trips in the coming days", () => {
+  const copy = structuredClone(real);
+  for (const service of Object.values(copy.services)) {
+    service.remove.push("20261130");
+  }
+  assert.deepEqual(sanityCheck(copy, LIMITS), ["No trips run on 20261130"]);
+  // Only the first minDays days are checked.
+  assert.deepEqual(sanityCheck(copy, { ...LIMITS, today: "20261201", minDays: 1 }), []);
+});
+
+await test("sanity checks fail on a blank station location or one outside Victoria and NSW", () => {
+  const blank = new Map(syntheticFiles);
+  const stops = blank.get("stops.txt") ?? "";
+  blank.set(
+    "stops.txt",
+    stops.replace(
+      '"vic:rail:NTH","Northgate Railway Station","-37.80000000","144.90000000"',
+      '"vic:rail:NTH","Northgate Railway Station","",""',
+    ),
+  );
+  assert.notEqual(blank.get("stops.txt"), stops);
+  const built = buildTimetable(blank, INFO);
+  const problems = sanityCheck(built, { ...LIMITS, today: "20270329", canaries: [] });
+  assert.ok(problems.includes("Station NTH (Northgate) has a blank or invalid location"));
+  assert.ok(
+    problems.some((problem) => /^Invalid timetable at stations\[\d+\]\.lat:/.test(problem)),
+  );
+
+  const copy = structuredClone(real);
+  const [first, second] = copy.stations;
+  first.lat = 0;
+  first.lon = 0;
+  // Albury, in New South Wales, is inside the box.
+  second.lat = -36.085;
+  second.lon = 146.924;
+  assert.deepEqual(sanityCheck(copy, LIMITS), [
+    `Station ${first.code} (${first.name}) is at 0, 0, outside Victoria and southern New South Wales`,
+  ]);
+});
+
+await test("sanity checks fail on a train number that doesn't fit in a link", () => {
+  const copy = structuredClone(real);
+  copy.trips[0][4] = "88 07";
+  copy.trips[1][4] = "88 07";
+  assert.deepEqual(
+    sanityCheck(copy, LIMITS).filter((problem) => problem.startsWith("Train number")),
+    ["Train number \"88 07\" isn't only letters and digits, so links to its trips wouldn't work"],
+  );
+});
+
+await test("sanity checks fail on a trip with fewer than 2 stops", () => {
+  const copy = structuredClone(real);
+  copy.trips[0][5].splice(1);
+  assert.deepEqual(sanityCheck(copy, LIMITS), [
+    "Invalid timetable at trips[0][5]: expected at least 2 stops",
+  ]);
+});
+
+await test("the command line fails when counts fell since the previous build", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vtime-build-test-"));
+  try {
+    const out = join(dir, "timetable.json");
+    const previous = join(dir, "feed-meta.json");
+    writeFileSync(
+      previous,
+      JSON.stringify({
+        feed: { etag: '"x"', lastModified: "" },
+        generated: "2026-11-21T00:00:00.000Z",
+        validFrom: "20261120",
+        validTo: "20261201",
+        trips: 1000,
+        stations: 23,
+        bytes: 1,
+        gzipBytes: 1,
+      }),
+    );
+    const args = ["--gtfs", REAL, "--out", out, "--today=20261129", "--min-days=3"];
+    const limits = ["--min-trips=1", "--min-stations=1", "--canaries=SSS,GEL"];
+    const errors: unknown[] = [];
+    const error = console.error;
+    console.error = (message: unknown) => {
+      errors.push(message);
+    };
+    let code: number;
+    try {
+      code = await main([...args, ...limits, "--previous", previous]);
+    } finally {
+      console.error = error;
+    }
+    assert.equal(code, 1);
+    assert.equal(existsSync(out), false);
+    assert.match(errors.join("\n"), /Trips fell from 1000 to 233 since the previous build/);
+
+    // Without the previous build, as in a forced run, the same feed is written.
+    console.error = () => undefined;
+    try {
+      code = await main([...args, ...limits]);
+    } finally {
+      console.error = error;
+    }
+    assert.equal(code, 0);
+    assert.equal(existsSync(out), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 await test("the command line writes nothing when a sanity check fails", async () => {

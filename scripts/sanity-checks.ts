@@ -1,28 +1,57 @@
 // Checks a freshly built timetable before it is written, so a broken or truncated feed
 // never replaces a good timetable.
 
-import { NO_PICKUP, parseTimetable, type Service, type Timetable } from "../src/core/timetable.ts";
+import {
+  NO_DROPOFF,
+  NO_PICKUP,
+  parseTimetable,
+  TRAIN_NUMBER_PATTERN,
+  type Service,
+  type Timetable,
+} from "../src/core/timetable.ts";
 
 export interface Limits {
   minTrips: number;
   minStations: number;
   /** The build date, YYYYMMDD. */
   today: string;
-  /** How many days from `today` (inclusive) the calendar must cover. */
+  /** How many days from `today` (inclusive) the calendar must cover, each with a trip. */
   minDays: number;
-  /** Station codes that must exist and have a departure within `canaryDays` of `today`. */
+  /**
+   * Station codes that must exist, have a departure within `canaryDays` of `today`, and be
+   * served by trains both towards and away from Melbourne in that time.
+   */
   canaries: string[];
   canaryDays: number;
+  /**
+   * The largest fall in trips or stations since the previous build, as a fraction, before
+   * the build is taken to be broken.
+   */
+  maxDrop: number;
 }
+
+/** The counts of the previous published build, from its feed-meta.json. */
+export interface PreviousCounts {
+  trips: number;
+  stations: number;
+}
+
+/**
+ * Where every station must be: a box around Victoria and southern New South Wales, which
+ * V/Line trains reach at Albury. A station outside it has a missing or garbled location.
+ */
+const STATION_BOUNDS = { south: -39.5, north: -33.5, west: 140, east: 150.5 } as const;
 
 export const DEFAULT_LIMITS = {
   minTrips: 5000,
   minStations: 100,
   // Today and the next 14 days.
   minDays: 15,
-  // Southern Cross and the main line towns. Ballarat's code in the feed is BAT-V.
-  canaries: ["SSS", "GEL", "BAT-V", "BGO", "TRN"],
+  // Southern Cross, the main line towns, and the ends of the Seymour line's two branches
+  // (Albury and Shepparton). Ballarat's code in the feed is BAT-V.
+  canaries: ["SSS", "GEL", "BAT-V", "BGO", "TRN", "ABY", "SNH"],
   canaryDays: 7,
+  maxDrop: 0.25,
 } as const satisfies Omit<Limits, "today">;
 
 /** The date `days` after `day` (YYYYMMDD). Pure calendar arithmetic, with no time zone. */
@@ -76,8 +105,127 @@ function repeatedTrainNumbers(timetable: Timetable, services: Map<string, Servic
   return problems;
 }
 
-/** Returns a description of every failed check, or an empty list if all pass. */
-export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
+/** Each count that fell by more than `maxDrop` since the previous build. */
+function drops(timetable: Timetable, previous: PreviousCounts, maxDrop: number): string[] {
+  const counts = [
+    ["Trips", timetable.trips.length, previous.trips],
+    ["Stations", timetable.stations.length, previous.stations],
+  ] as const;
+  const problems: string[] = [];
+  for (const [name, now, before] of counts) {
+    if (now < before * (1 - maxDrop)) {
+      const percent = Math.round(((before - now) / before) * 100);
+      problems.push(
+        `${name} fell from ${String(before)} to ${String(now)} since the previous build (${String(percent)}%, more than the ${String(Math.round(maxDrop * 100))}% allowed). If the fall is real, run the Timetable workflow by hand with force set`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Each station whose location is missing or outside STATION_BOUNDS. */
+function misplacedStations(timetable: Timetable): string[] {
+  const { south, north, west, east } = STATION_BOUNDS;
+  const problems: string[] = [];
+  for (const { code, name, lat, lon } of timetable.stations) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      problems.push(`Station ${code} (${name}) has a blank or invalid location`);
+    } else if (lat < south || lat > north || lon < west || lon > east) {
+      problems.push(
+        `Station ${code} (${name}) is at ${String(lat)}, ${String(lon)}, outside Victoria and southern New South Wales`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Each train number that doesn't fit in a link to its trip. */
+function unlinkableTrainNumbers(timetable: Timetable): string[] {
+  const bad = new Set<string>();
+  for (const [, , , , trainNo] of timetable.trips) {
+    if (!TRAIN_NUMBER_PATTERN.test(trainNo)) {
+      bad.add(trainNo);
+    }
+  }
+  return [...bad].map(
+    (trainNo) =>
+      `Train number ${JSON.stringify(trainNo)} isn't only letters and digits, so links to its trips wouldn't work`,
+  );
+}
+
+/**
+ * A problem naming the days in `days` on which no trip runs, if there are any. Days outside
+ * the calendar are left out, as the calendar check already reports them.
+ */
+function daysWithoutTrips(
+  timetable: Timetable,
+  services: Map<string, Service>,
+  days: string[],
+): string[] {
+  const used = [...new Set(timetable.trips.map((trip) => trip[0]))].flatMap((id) => {
+    const service = services.get(id);
+    return service === undefined ? [] : [service];
+  });
+  const empty = days.filter(
+    (day) =>
+      timetable.validFrom <= day &&
+      day <= timetable.validTo &&
+      !used.some((service) => runsOn(service, day)),
+  );
+  return empty.length === 0 ? [] : [`No trips run on ${empty.join(", ")}`];
+}
+
+const DIRECTIONS = ["away from Melbourne", "towards Melbourne"] as const;
+
+/**
+ * Checks that the canary `station` has a departure on one of the `running` services, and
+ * is served (a stop where passengers can board or alight) in each direction.
+ */
+function canaryProblems(
+  timetable: Timetable,
+  running: Set<string>,
+  station: number,
+  code: string,
+  window: string,
+): string[] {
+  let departs = false;
+  const served = [false, false];
+  for (const [serviceId, , direction, , , stops] of timetable.trips) {
+    if (!running.has(serviceId)) {
+      continue;
+    }
+    const i = stops.findIndex((stop) => stop[0] === station);
+    if (i === -1) {
+      continue;
+    }
+    const stop = stops[i];
+    const boards = (stop[3] & NO_PICKUP) === 0 && i < stops.length - 1;
+    const alights = (stop[3] & NO_DROPOFF) === 0 && i > 0;
+    departs ||= boards;
+    served[direction] ||= boards || alights;
+  }
+  const problems: string[] = [];
+  if (!departs) {
+    problems.push(`Station ${code} has no departures in ${window}`);
+  }
+  for (const [direction, name] of DIRECTIONS.entries()) {
+    if (departs && !served[direction]) {
+      problems.push(`Station ${code} has no trains ${name} in ${window}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Returns a description of every failed check, or an empty list if all pass. With the
+ * previous build's counts, it also fails when trips or stations fell by more than
+ * `limits.maxDrop`.
+ */
+export function sanityCheck(
+  timetable: Timetable,
+  limits: Limits,
+  previous?: PreviousCounts,
+): string[] {
   const problems: string[] = [];
   if (timetable.trips.length < limits.minTrips) {
     problems.push(
@@ -88,6 +236,9 @@ export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
     problems.push(
       `Only ${String(timetable.stations.length)} stations (at least ${String(limits.minStations)} expected)`,
     );
+  }
+  if (previous !== undefined) {
+    problems.push(...drops(timetable, previous, limits.maxDrop));
   }
   const lastDay = addDays(limits.today, limits.minDays - 1);
   if (timetable.validFrom > limits.today || timetable.validTo < lastDay) {
@@ -103,6 +254,7 @@ export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
     }
     codes.set(station.code, i);
   }
+  problems.push(...misplacedStations(timetable));
 
   try {
     parseTimetable(structuredClone(timetable));
@@ -111,30 +263,24 @@ export function sanityCheck(timetable: Timetable, limits: Limits): string[] {
   }
 
   const services = new Map(Object.entries(timetable.services));
+  problems.push(...unlinkableTrainNumbers(timetable));
   problems.push(...repeatedTrainNumbers(timetable, services));
+  const firstDays = Array.from({ length: limits.minDays }, (_, i) => addDays(limits.today, i));
+  problems.push(...daysWithoutTrips(timetable, services, firstDays));
 
-  const days = Array.from({ length: limits.canaryDays }, (_, i) => addDays(limits.today, i));
+  const canaryDays = Array.from({ length: limits.canaryDays }, (_, i) => addDays(limits.today, i));
+  const running = new Set(
+    [...services]
+      .filter(([, service]) => canaryDays.some((day) => runsOn(service, day)))
+      .map(([id]) => id),
+  );
+  const window = `the ${String(limits.canaryDays)} days from ${limits.today}`;
   for (const code of limits.canaries) {
     const station = codes.get(code);
     if (station === undefined) {
       problems.push(`Station ${code} is missing`);
-      continue;
-    }
-    const departs = timetable.trips.some((trip) => {
-      const service = services.get(trip[0]);
-      const stops = trip[5];
-      return (
-        service !== undefined &&
-        stops.some(
-          (stop, i) => stop[0] === station && (stop[3] & NO_PICKUP) === 0 && i < stops.length - 1,
-        ) &&
-        days.some((day) => runsOn(service, day))
-      );
-    });
-    if (!departs) {
-      problems.push(
-        `Station ${code} has no departures in the ${String(limits.canaryDays)} days from ${limits.today}`,
-      );
+    } else {
+      problems.push(...canaryProblems(timetable, running, station, code, window));
     }
   }
   return problems;

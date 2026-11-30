@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild even if neither the feed's ETag nor the build code has changed
+        description: Rebuild even if neither the feed's ETag nor the build code has changed, and publish even if trips or stations fell by more than 25%
         type: boolean
         default: false
 
@@ -99,6 +99,9 @@ jobs:
 
       # The build script skips the build (printing "unchanged") only when both the feed's
       # ETag and this checkout's build fingerprint match the previous build's feed-meta.json.
+      # Its sanity checks also fail the build when trips or stations fell by more than 25%
+      # since the previous build. A forced run doesn't pass the previous build, so it
+      # rebuilds and publishes even after such a fall.
       - name: Build the timetable
         id: build
         env:

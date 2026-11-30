@@ -91,10 +91,15 @@ it imports (listed in `scripts/build-fingerprint.ts`). The workflow skips the bu
 when both the feed's ETag and that fingerprint are unchanged, unless it is run by hand with
 **force**. It also runs on every push to `main` that changes one of those files, so a fix to
 the build code is published and deployed without waiting for the feed to change. If the
-build's sanity checks fail,
-nothing is uploaded and the site keeps the last good timetable. The build runs with a
-read-only token and without npm install scripts; separate jobs that run only `gh` hold the
-write tokens that publish the release and start CI.
+build's sanity checks fail, nothing is uploaded and the site keeps the last good timetable.
+Besides checking the format, they require trains on each of the next 15 days, trains in
+both directions at a handful of main stations (including Albury and Shepparton, the ends of
+the Seymour line's two branches), station locations inside Victoria and southern New South
+Wales, and train numbers that fit in a link. They also fail when trips or stations fell by
+more than 25% since the previous build; if such a fall is real, run the workflow by hand
+with **force** to publish it. The build runs with a read-only token and without npm install
+scripts; separate jobs that run only `gh` hold the write tokens that publish the release
+and start CI.
 
 The new `timetable.json` goes up first and `feed-meta.json` last, so the release's ETag only
 moves on once its timetable is in place. The timetable it replaces is kept on the release as

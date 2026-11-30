@@ -7,13 +7,15 @@
 //   --meta <file>            also write a feed-meta.json summary of the build (see feed-meta.ts)
 //   --previous <file>        the last published build's feed-meta.json: print "unchanged"
 //                            and exit 0 if the live feed's ETag matches its ETag and this
-//                            build code matches its build fingerprint
+//                            build code matches its build fingerprint, and fail if trips or
+//                            stations fell by more than 25% since that build
 //   --min-trips <n>          fewest trips accepted (default 5000)
 //   --min-stations <n>       fewest stations accepted (default 100)
 //   --today <YYYYMMDD>       the build date (default: today in Melbourne)
 //   --min-days <n>           days from --today the calendar must cover (default 15)
-//   --canaries <codes>       comma-separated station codes that must have departures in
-//                            the 7 days from --today (default SSS,GEL,BAT-V,BGO,TRN)
+//   --canaries <codes>       comma-separated station codes that must have departures, and
+//                            trains in both directions, in the 7 days from --today
+//                            (default SSS,GEL,BAT-V,BGO,TRN,ABY,SNH)
 //   --generated <iso>        build time to record (default: now), for reproducible builds
 //   --etag, --last-modified  feed headers to record for a local feed (default: empty)
 //
@@ -29,7 +31,7 @@ import type { Feed } from "../src/core/timetable.ts";
 import { buildFingerprint, skippableEtag, type BuildFingerprint } from "./build-fingerprint.ts";
 import { downloadFeed, findFeedUrl, headFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
 import { buildTimetable, type FeedFiles } from "./gtfs-timetable.ts";
-import { feedMeta, readFeedMeta } from "./feed-meta.ts";
+import { feedMeta, readFeedMeta, type FeedMeta } from "./feed-meta.ts";
 import { DEFAULT_LIMITS, sanityCheck, type Limits } from "./sanity-checks.ts";
 
 const log = (message: string) => {
@@ -87,6 +89,7 @@ function parseOptions(argv: string[]) {
         ? [...DEFAULT_LIMITS.canaries]
         : values.canaries.split(",").filter((code) => code !== ""),
     canaryDays: DEFAULT_LIMITS.canaryDays,
+    maxDrop: DEFAULT_LIMITS.maxDrop,
   };
   return {
     out: values.out,
@@ -129,11 +132,10 @@ function kilobytes(bytes: number): string {
 }
 
 /** The ETag that lets the build be skipped, if the previous build allows one. */
-function previousEtag(path: string | undefined, build: BuildFingerprint): string | undefined {
-  if (path === undefined) {
+function previousEtag(previous: FeedMeta | undefined, build: BuildFingerprint): string | undefined {
+  if (previous === undefined) {
     return undefined;
   }
-  const previous = readFeedMeta(path);
   const etag = skippableEtag(previous, build);
   if (etag === undefined) {
     log(
@@ -149,10 +151,11 @@ function previousEtag(path: string | undefined, build: BuildFingerprint): string
 export async function main(argv: string[]): Promise<number> {
   const options = parseOptions(argv);
   const build = buildFingerprint();
+  const previous = options.previous === undefined ? undefined : readFeedMeta(options.previous);
   let files: FeedFiles;
   let feed: Feed;
   if (options.gtfs === undefined) {
-    const live = await fetchLiveFeed(previousEtag(options.previous, build));
+    const live = await fetchLiveFeed(previousEtag(previous, build));
     if (live === undefined) {
       process.stdout.write("unchanged\n");
       return 0;
@@ -164,7 +167,7 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   const timetable = buildTimetable(files, { generated: options.generated, feed });
-  const problems = sanityCheck(timetable, options.limits);
+  const problems = sanityCheck(timetable, options.limits, previous);
   if (problems.length > 0) {
     log(`Sanity checks failed; ${options.out} was not written:`);
     for (const problem of problems) {
