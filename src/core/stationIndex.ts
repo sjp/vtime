@@ -9,7 +9,7 @@ import type { Timetable } from "./timetable.ts";
  */
 export type StationTrips = readonly Uint32Array[];
 
-interface StationIndex {
+export interface StationIndex {
   stationTrips: StationTrips;
   /** Station code, e.g. "SSS", to its index in Timetable.stations. */
   stationByCode: ReadonlyMap<string, number>;

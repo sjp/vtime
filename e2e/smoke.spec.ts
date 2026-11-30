@@ -1,8 +1,10 @@
 import { expect, test } from "./guard.ts";
 
-test("the app loads without console errors or CSP violations", async ({ page }) => {
+test("the app loads the timetable without console errors or CSP violations", async ({ page }) => {
   await page.goto("./", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { level: 1, name: "vtime" })).toBeVisible();
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("contentinfo")).toContainText(
     "Timetable data © State of Victoria (Department of Transport and Planning), CC BY 4.0",
   );

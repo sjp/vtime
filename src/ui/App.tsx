@@ -1,9 +1,33 @@
-/** The app: for now a heading and the timetable data attribution. */
+import { loadTimetable, timetableState } from "./data/timetable.ts";
+import { LoadError, LoadingSkeleton } from "./LoadStatus.tsx";
+
+function retry() {
+  void loadTimetable();
+}
+
+/**
+ * A format error means this copy of the app is older than the data it fetched, so only
+ * reloading the page, which fetches the current app, can fix it.
+ */
+function reload() {
+  location.reload();
+}
+
+/** The app: for now a heading, the timetable's loading state and the data attribution. */
 export function App() {
+  const state = timetableState.value;
   return (
     <>
-      <main>
+      <main aria-busy={state.status === "loading"}>
         <h1>vtime</h1>
+        {state.status === "loading" && <LoadingSkeleton />}
+        {state.status === "error" && (
+          <LoadError
+            kind={state.kind}
+            message={state.message}
+            onRetry={state.kind === "format" ? reload : retry}
+          />
+        )}
       </main>
       <Attribution />
     </>
