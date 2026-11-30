@@ -49,7 +49,10 @@ jobs:
           SITE_URL: https://sjp.github.io/vtime/
       # Builds for pull requests and branches test against fixture data only. The deployed
       # site serves the real timetable that the Timetable workflow publishes as a release
-      # asset, checked to be valid and to cover today before it goes live.
+      # asset, checked to be valid and to cover today before it goes live. After a change to
+      # the timetable format, the published timetable is in the old format until the
+      # Timetable workflow, which that push also starts, has rebuilt it and deployed again;
+      # until then this check fails and says so.
       - name: Add the published timetable
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:

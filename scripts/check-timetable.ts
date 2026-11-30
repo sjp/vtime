@@ -9,10 +9,19 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { isDateCovered } from "../src/core/calendar.ts";
 import { melbourneParts } from "../src/core/time.ts";
-import { parseTimetable } from "../src/core/timetable.ts";
+import { FORMAT_VERSION, parseTimetable } from "../src/core/timetable.ts";
 
 /** Returns a description of every problem with the timetable, or an empty list if none. */
 export function checkTimetable(json: unknown, today: string): string[] {
+  const version =
+    typeof json === "object" && json !== null && "version" in json ? json.version : undefined;
+  if (typeof version === "number" && version !== FORMAT_VERSION) {
+    return [
+      `It is in timetable format version ${String(version)}, but this code reads version ${String(FORMAT_VERSION)}. ` +
+        "The published timetable is rebuilt in the new format by the Timetable workflow, which runs on every push to main that changes the build code and then deploys the site. " +
+        "Wait for that run to finish, or run the Timetable workflow by hand if it didn't start.",
+    ];
+  }
   let timetable;
   try {
     timetable = parseTimetable(json);
@@ -51,8 +60,10 @@ export function main(argv: string[]): number {
     return 1;
   }
   const problems = checkTimetable(json, today);
+  // In GitHub Actions, the problems are shown as error annotations on the run.
+  const prefix = process.env.GITHUB_ACTIONS === "true" ? "::error::" : "";
   for (const problem of problems) {
-    console.error(`${path}: ${problem}`);
+    console.error(`${prefix}${path}: ${problem}`);
   }
   if (problems.length === 0) {
     console.error(`${path} is a valid timetable covering ${today}`);

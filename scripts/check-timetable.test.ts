@@ -36,8 +36,16 @@ await test("a timetable fails when its calendar doesn't cover today", () => {
   assert.equal(checkTimetable(fixture, "20261202").length, 1);
 });
 
+await test("a timetable in another format version fails and says how to republish it", () => {
+  const problems = checkTimetable({ ...(fixture as object), version: 99 }, "20261130");
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /^It is in timetable format version 99, but this code reads /);
+  assert.match(problems[0] ?? "", /run the Timetable workflow by hand/);
+});
+
 await test("anything that isn't a valid timetable fails", () => {
-  assert.match(checkTimetable({ version: 99 }, "20261130")[0] ?? "", /^Not a valid timetable: /);
+  assert.match(checkTimetable({ version: "1" }, "20261130")[0] ?? "", /^Not a valid timetable: /);
+  assert.match(checkTimetable({}, "20261130")[0] ?? "", /^Not a valid timetable: /);
   assert.match(checkTimetable(null, "20261130")[0] ?? "", /^Not a valid timetable: /);
 });
 
