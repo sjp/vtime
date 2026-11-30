@@ -1,5 +1,5 @@
 import { expect, test as base, type BrowserContext } from "@playwright/test";
-import { serveFixtureTimetable } from "./harness.ts";
+import { freezeMelbourne, serveFixtureTimetable } from "./harness.ts";
 
 declare global {
   interface Window {
@@ -40,20 +40,34 @@ export async function watchContext(context: BrowserContext): Promise<Watched> {
  * console errors through for tests that expect them.
  *
  * Every page gets the named GTFS test fixture's timetable in place of the served one;
- * `test.use({ timetable: false })` lets the served timetable through.
+ * `test.use({ timetable: false })` lets the served timetable through. Every page's clock
+ * also starts at a fixed Melbourne time the fixture has trains at, by default Monday
+ * 2026-11-30 18:00; `test.use({ melbourneTime: false })` leaves the real clock.
  */
 export const test = base.extend<{
   consoleErrors: "fail" | "allow";
   timetable: string | false;
+  melbourneTime: string | false;
   guard: Watched;
   fixtureTimetable: undefined;
+  fixedClock: undefined;
 }>({
   consoleErrors: ["fail", { option: true }],
   timetable: ["gtfs-2026-11-27", { option: true }],
+  melbourneTime: ["2026-11-30T18:00", { option: true }],
   fixtureTimetable: [
     async ({ context, timetable }, use) => {
       if (timetable !== false) {
         await serveFixtureTimetable(context, timetable);
+      }
+      await use(undefined);
+    },
+    { auto: true },
+  ],
+  fixedClock: [
+    async ({ context, melbourneTime }, use) => {
+      if (melbourneTime !== false) {
+        await freezeMelbourne(context, melbourneTime);
       }
       await use(undefined);
     },
