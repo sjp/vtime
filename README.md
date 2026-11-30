@@ -21,6 +21,8 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
   feed, are described at the top of `scripts/build-timetable.ts`.
 - `npm run timetable:fixture` rebuilds `timetable.json` in each GTFS test fixture under
   `scripts/fixtures/`. CI fails if the committed copies are out of date.
+  `npm run timetable:fixture -- --dev` instead copies the 2026-11-27 fixture's timetable
+  into `public/` for the dev server, which warns at startup when it has no timetable.
 
 ## Timetable data and deployment
 

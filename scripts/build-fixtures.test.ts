@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { fixtureArgs } from "./build-fixtures.ts";
+import { copyDevTimetable, fixtureArgs } from "./build-fixtures.ts";
 import { main } from "./build-timetable.ts";
 
 const FIXTURES = fileURLToPath(new URL("fixtures", import.meta.url));
@@ -25,6 +25,23 @@ await test("the committed fixture timetables match a fresh build", async () => {
     }
   } finally {
     console.error = error;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test("copies the 2026-11-27 fixture timetable for the dev server", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vtime-dev-test-"));
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    const out = join(dir, "timetable.json");
+    copyDevTimetable(out);
+    assert.equal(
+      readFileSync(out, "utf8"),
+      readFileSync(join(FIXTURES, "gtfs-2026-11-27", "timetable.json"), "utf8"),
+    );
+  } finally {
+    console.warn = warn;
     rmSync(dir, { recursive: true, force: true });
   }
 });

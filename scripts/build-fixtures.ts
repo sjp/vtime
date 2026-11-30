@@ -2,10 +2,16 @@
 //
 //   node scripts/build-fixtures.ts
 //
+// With --dev it builds nothing, and instead copies the 2026-11-27 fixture's timetable to
+// public/timetable.json for the dev server, for working without the live feed:
+//
+//   node scripts/build-fixtures.ts --dev
+//
 // The fixtures are far smaller than the live feed and cover only a few days, so the
 // sanity limits are relaxed to suit each one. The build time and feed headers are fixed,
 // so rebuilding an unchanged fixture gives byte-identical output.
 
+import { copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { main } from "./build-timetable.ts";
 
@@ -40,7 +46,20 @@ export function fixtureArgs(name: string, out = fixture(name, "timetable.json"))
   return ["--gtfs", fixture(name, ""), "--out", out, ...(FIXTURES[name] ?? [])];
 }
 
-if (import.meta.main) {
+/** The fixture whose timetable the dev server can use. */
+const DEV_FIXTURE = "gtfs-2026-11-27";
+
+/** Copies the dev fixture's timetable to `out`. */
+export function copyDevTimetable(
+  out = fileURLToPath(new URL("../public/timetable.json", import.meta.url)),
+): void {
+  copyFileSync(fixture(DEV_FIXTURE, "timetable.json"), out);
+  console.warn(`Copied the ${DEV_FIXTURE} fixture timetable to ${out}`);
+}
+
+if (import.meta.main && process.argv.includes("--dev")) {
+  copyDevTimetable();
+} else if (import.meta.main) {
   for (const name of Object.keys(FIXTURES)) {
     const code = await main(fixtureArgs(name));
     if (code !== 0) {

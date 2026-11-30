@@ -2,6 +2,7 @@ import { preact } from "@preact/preset-vite";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { devTimetableHint } from "./config/devTimetable.ts";
 import { linkPreview } from "./config/linkPreview.ts";
 
 /**
@@ -73,7 +74,12 @@ export default defineConfig({
   cacheDir: CACHE_DIR,
   // No react -> preact/compat aliases: the app imports preact directly, and an alias
   // would hide a stray react import instead of failing the build.
-  plugins: [preact({ reactAliasesEnabled: false }), contentSecurityPolicy(), linkPreview()],
+  plugins: [
+    preact({ reactAliasesEnabled: false }),
+    contentSecurityPolicy(),
+    linkPreview(),
+    devTimetableHint(fileURLToPath(new URL("public/timetable.json", import.meta.url))),
+  ],
   // Never inline assets as data: URLs, which the CSP blocks.
   build: { assetsInlineLimit: 0 },
   // Agent worktrees live under .claude/; keep their copies of the tests out of the run.
