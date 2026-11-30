@@ -30,14 +30,14 @@ afterEach(() => {
 
 test("shows nothing for today, two days after the timetable was built, but keeps its live region", () => {
   now.value = Date.now();
-  render(<Warnings timetable={real} />);
+  render(<Warnings timetable={real} active />);
   expect(banners()).toEqual([]);
   expect(document.querySelector(".warnings")?.getAttribute("aria-live")).toBe("polite");
 });
 
 test("says there's no data after the last date for a chosen date past it", () => {
   at.value = instant("2026-12-02T08:00");
-  render(<Warnings timetable={real} />);
+  render(<Warnings timetable={real} active />);
   expect(banners()).toEqual(["No timetable data after Tue 1 Dec 2026."]);
 });
 
@@ -46,7 +46,7 @@ test("says the data may be out of date once it's over 21 days old, as the clock 
   // The chosen date keeps the date inside the data, so only the age matters.
   at.value = instant("2026-11-30T18:00");
   now.value = built + 21 * DAY;
-  render(<Warnings timetable={real} />);
+  render(<Warnings timetable={real} active />);
   expect(banners()).toEqual([]);
   act(() => {
     now.value = built + 23 * DAY + 1;
@@ -56,7 +56,7 @@ test("says the data may be out of date once it's over 21 days old, as the clock 
 
 test("puts a date outside the data before stale data, for today", () => {
   now.value = instant("2026-12-23T08:00");
-  render(<Warnings timetable={real} />);
+  render(<Warnings timetable={real} active />);
   expect(banners()).toEqual([
     "No timetable data after Tue 1 Dec 2026.",
     "Timetable data last updated 24 days ago; it may be out of date.",
@@ -84,7 +84,7 @@ test("says when a date has fewer trains than usual, linking to V/Line", () => {
   };
   now.value = instant("2026-11-30T18:00");
   at.value = instant("2026-12-08T08:00");
-  render(<Warnings timetable={timetable} />);
+  render(<Warnings timetable={timetable} active />);
   expect(banners()).toEqual([
     "Fewer trains than usual run on Tue 8 Dec. Check vline.com.au for planned works or replacement coaches.",
   ]);

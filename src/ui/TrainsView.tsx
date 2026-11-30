@@ -8,7 +8,6 @@ import { at, from, now, rememberPair, to } from "./state.ts";
 import { TimeControl } from "./TimeControl.tsx";
 import { showCountdowns } from "./useDepartures.ts";
 import { useJourneys } from "./useJourneys.ts";
-import { Warnings } from "./Warnings.tsx";
 
 /** How many trains the list starts with, and how many more Later adds. */
 const PAGE = 8;
@@ -28,7 +27,6 @@ export function TrainsView({ timetable, index }: { timetable: Timetable; index: 
   return (
     <>
       <TimeControl timetable={timetable} />
-      <Warnings timetable={timetable} />
       <ResultsHeading>
         Trains from {timetable.stations[fromIdx].name} to {timetable.stations[toIdx].name}
       </ResultsHeading>

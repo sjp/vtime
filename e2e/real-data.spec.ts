@@ -22,7 +22,7 @@ test(
     await expect(page.getByRole("combobox", { name: "From" })).toHaveValue("Southern Cross");
     await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Geelong");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.getByRole("status")).toBeEmpty();
     // Trains run between the two every day, so the Trains view lists some from now.
     await expect(
       page

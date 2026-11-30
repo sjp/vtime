@@ -85,7 +85,8 @@ test("is busy with a loading skeleton until the timetable is ready", async () =>
   expect(screen.getByRole("status").textContent).toBe("Loading the timetable…");
   await act(() => loaded);
   expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
-  expect(screen.queryByRole("status")).toBeNull();
+  // Only the empty status region for address problems is left.
+  expect(screen.getByRole("status").textContent).toBe("");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -101,7 +102,7 @@ test("offers to retry after a network error, and loads on retry", async () => {
   // Neither the error nor the loading status shows once the timetable is ready.
   await vi.waitFor(() => {
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
   });
   expect(fetch).toHaveBeenCalledTimes(3);
   expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
@@ -251,7 +252,30 @@ describe("once the timetable is ready", () => {
     expect(picker("From").value).toBe("");
     expect(picker("To").value).toBe("Lara");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  test("has the notice's status region in the page, empty, before the notice goes into it", async () => {
+    await open("?from=SSS&to=LRA");
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    act(() => {
+      history.pushState(null, "", "/?from=XYZ&to=LRA");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region.textContent).toContain("Unknown station 'XYZ'");
+  });
+
+  test("has the warnings' live region in the page, empty, before a warning goes into it", async () => {
+    await open("?to=LRA&at=2026-12-02T08:00");
+    const region = document.querySelector(".warnings");
+    expect(region?.getAttribute("aria-live")).toBe("polite");
+    expect(region?.textContent).toBe("");
+    fireEvent.input(picker("From"), { target: { value: "southern" } });
+    fireEvent.keyDown(picker("From"), { key: "Enter" });
+    expect(document.querySelector(".warnings")).toBe(region);
+    expect(region?.textContent).toBe("No timetable data after Tue 1 Dec 2026.");
   });
 
   test("switches between the Trains and Board tabs by click and arrow key", async () => {

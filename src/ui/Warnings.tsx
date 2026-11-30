@@ -33,10 +33,15 @@ function message(timetable: Timetable, warning: Warning, date: string): Componen
  * Banners for what the timetable can't vouch for on the date being viewed, the chosen
  * one or today, worst first: a date outside the data, stale data, and a date with far
  * fewer trains than usual. Last, when the server couldn't be reached and the timetable
- * is the copy saved on an earlier visit, it says a newer one may exist. The region stays in the page while empty, so screen readers
- * announce banners as they appear.
+ * is the copy saved on an earlier visit, it says a newer one may exist. Only `active`
+ * shows them, for a view that is searching. The region stays in the page while empty,
+ * and from before the first banner, because screen readers announce changes to a live
+ * region but mostly not one inserted with its text already in it.
  */
-export function Warnings({ timetable }: { timetable: Timetable }) {
+export function Warnings({ timetable, active }: { timetable: Timetable; active: boolean }) {
+  if (!active) {
+    return <div class="warnings" aria-live="polite" />;
+  }
   const current = now.value;
   const { date } = melbourneParts(at.value ?? current);
   const warnings = warningsFor(timetable, date, current);

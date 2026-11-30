@@ -57,7 +57,7 @@ test("the app shows a loading state until the timetable arrives", async ({ page 
   await expect(page.getByRole("combobox")).toHaveCount(0);
   release();
   await expectReady(page);
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("status")).toBeEmpty();
 });
 
 test.describe("when the timetable fails to load", () => {

@@ -11,7 +11,7 @@ import { dismissNotice, from, notice, to, view } from "./state.ts";
 import { StopsDialog } from "./StopsDialog.tsx";
 import { TrainsView } from "./TrainsView.tsx";
 import { ViewTabs } from "./ViewTabs.tsx";
-import { VlineLink } from "./Warnings.tsx";
+import { VlineLink, Warnings } from "./Warnings.tsx";
 
 function retry() {
   void loadTimetable();
@@ -51,6 +51,10 @@ export function App() {
 
 function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex }) {
   const showRecents = from.value === undefined || to.value === undefined;
+  // The Board searches once From is chosen, and Trains once both stations are.
+  const fromIdx = index.stationByCode.get(from.value ?? "");
+  const toIdx = index.stationByCode.get(to.value ?? "");
+  const searching = fromIdx !== undefined && (view.value === "board" || toIdx !== undefined);
   const controls = useRef<HTMLDivElement>(null);
   useStickyControls(controls);
   return (
@@ -61,6 +65,7 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
         {showRecents && <Recents stations={timetable.stations} index={index} />}
       </div>
       <ViewTabs>
+        <Warnings timetable={timetable} active={searching} />
         {view.value === "trains" ? (
           <TrainsView timetable={timetable} index={index} />
         ) : (
@@ -117,15 +122,22 @@ function useStickyControls(controls: { current: HTMLElement | null }) {
 
 /**
  * A problem with the address, such as a station code the timetable doesn't have. Its
- * button goes once used, so focus moves to the From field rather than the page.
+ * button goes once used, so focus moves to the From field rather than the page. The
+ * status region stays in the page while empty, because screen readers announce changes
+ * to a live region but mostly not one inserted with its text already in it.
  */
 function Notice() {
   const text = notice.value;
-  if (text === undefined) {
-    return null;
-  }
   return (
-    <div class="notice" role="status">
+    <div class="notice-region" role="status">
+      {text !== undefined && <NoticeBox text={text} />}
+    </div>
+  );
+}
+
+function NoticeBox({ text }: { text: string }) {
+  return (
+    <div class="notice">
       <p>{text}</p>
       <button
         type="button"

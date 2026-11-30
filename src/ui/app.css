@@ -396,6 +396,12 @@ input::placeholder {
   background: var(--surface);
 }
 
+/* The status region for a problem with the address stays in the page while empty, so
+   screen readers announce what goes into it, but takes back the gap below it. */
+.notice-region:empty {
+  margin-bottom: -0.75rem;
+}
+
 /* The live region for finding the nearest station stays in the page while empty, so
    screen readers announce what goes into it, but takes back the gap above it. */
 .nearest-status:empty {

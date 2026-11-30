@@ -67,7 +67,7 @@ test("an unknown station in the address is dropped with a notice", async ({ page
   await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Lara");
   await expect(page).toHaveURL(/\?to=LRA$/);
   await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("status")).toBeEmpty();
   // The button goes, so focus moves to From rather than back to the page.
   await expect(page.getByRole("combobox", { name: "From" })).toBeFocused();
 });
