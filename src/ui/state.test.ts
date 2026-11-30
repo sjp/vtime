@@ -9,6 +9,7 @@ import {
   notice,
   now,
   recents,
+  rememberPair,
   removeRecent,
   setPair,
   startState,
@@ -186,10 +187,10 @@ describe("storage", () => {
     expect(JSON.parse(localStorage.getItem("vtime:view") ?? "")).toEqual({ v: 1, view: "trains" });
   });
 
-  test("adds a pair with trains to the recents, most recent first", () => {
+  test("puts a remembered pair first in the recents, and forgets one", () => {
     writeRecents([{ from: "SSS", to: "LRA" }]);
     start();
-    setPair({ from: "SSS", to: "GEL" });
+    rememberPair({ from: "SSS", to: "GEL" });
     expect(recents.value).toEqual([
       { from: "SSS", to: "GEL" },
       { from: "SSS", to: "LRA" },
@@ -200,10 +201,9 @@ describe("storage", () => {
     expect(readRecents()).toEqual(recents.value);
   });
 
-  test("doesn't add a pair without trains, or a station on its own", () => {
+  test("doesn't add a pair to the recents just for being chosen", () => {
     start();
-    from.value = "SSS";
-    setPair({ from: "SSS", to: "SSS" });
+    setPair({ from: "SSS", to: "GEL" });
     expect(recents.value).toEqual([]);
   });
 });

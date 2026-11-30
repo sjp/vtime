@@ -5,6 +5,7 @@ import { LoadError, LoadingSkeleton } from "./LoadStatus.tsx";
 import { Recents } from "./Recents.tsx";
 import { SearchForm } from "./SearchForm.tsx";
 import { dismissNotice, from, notice, to, view } from "./state.ts";
+import { TrainsView } from "./TrainsView.tsx";
 import { ViewTabs } from "./ViewTabs.tsx";
 
 function retry() {
@@ -53,21 +54,16 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
         {showRecents && <Recents stations={timetable.stations} index={index} />}
       </div>
       <ViewTabs>
-        <Hint />
+        {view.value === "trains" ? <TrainsView timetable={timetable} index={index} /> : <Hint />}
       </ViewTabs>
     </>
   );
 }
 
-/** Says what's still to choose before the chosen view can show anything. */
+/** Until the Board lists departures, says what it needs: a station to list them from. */
 function Hint() {
-  if (view.value === "board") {
-    return from.value === undefined ? (
-      <p class="hint">Choose a station to see every train leaving it.</p>
-    ) : null;
-  }
-  return from.value === undefined || to.value === undefined ? (
-    <p class="hint">Choose where you're travelling from and to.</p>
+  return from.value === undefined ? (
+    <p class="hint">Choose a station to see every train leaving it.</p>
   ) : null;
 }
 

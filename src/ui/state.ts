@@ -4,7 +4,6 @@
 
 import { batch, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { formatQuery, parseQuery, type View } from "../core/query.ts";
-import { searchJourneys } from "../core/search.ts";
 import { timetableState } from "./data/timetable.ts";
 import {
   readLast,
@@ -73,6 +72,12 @@ export function swap(): void {
   setPair({ from: to.value, to: from.value });
 }
 
+/** Puts a pair at the top of the recent searches; the Trains view calls it once it finds trains. */
+export function rememberPair(pair: Pair): void {
+  recentPairs.value = withRecent(recentPairs.peek(), pair);
+  writeRecents(recentPairs.peek());
+}
+
 export function removeRecent(pair: Pair): void {
   recentPairs.value = withoutRecent(recentPairs.value, pair);
   writeRecents(recentPairs.value);
@@ -128,7 +133,7 @@ function unknownStationsNotice(codes: string[]): string {
 
 /**
  * Once the timetable is ready, drops station codes it doesn't have (saying so), then
- * remembers the stations, and the pair as a recent one if it has trains.
+ * remembers the stations.
  */
 function checkAndRemember(): () => void {
   return effect(() => {
@@ -150,28 +155,6 @@ function checkAndRemember(): () => void {
       return;
     }
     writeLast(pair);
-    const fromIdx = stationByCode.get(pair.from ?? "");
-    const toIdx = stationByCode.get(pair.to ?? "");
-    if (
-      pair.from === undefined ||
-      pair.to === undefined ||
-      fromIdx === undefined ||
-      toIdx === undefined
-    ) {
-      return;
-    }
-    const { later } = searchJourneys(
-      state.timetable,
-      state.index.stationTrips,
-      fromIdx,
-      toIdx,
-      at.peek() ?? now.peek(),
-      { after: 1, before: 0 },
-    );
-    if (later.length > 0) {
-      recentPairs.value = withRecent(recentPairs.peek(), { from: pair.from, to: pair.to });
-      writeRecents(recentPairs.peek());
-    }
   });
 }
 
