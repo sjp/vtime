@@ -9,6 +9,7 @@ import { at, from, now, to } from "./state.ts";
 import { TimeControl } from "./TimeControl.tsx";
 import { useBoard } from "./useBoard.ts";
 import { showCountdowns } from "./useDepartures.ts";
+import { Warnings } from "./Warnings.tsx";
 
 /** How many trains the board starts with, and how many more Later adds. */
 const PAGE = 12;
@@ -32,6 +33,7 @@ export function BoardView({ timetable, index }: { timetable: Timetable; index: S
   return (
     <>
       <TimeControl timetable={timetable} />
+      <Warnings timetable={timetable} />
       {toIdx !== undefined && (
         <button
           type="button"

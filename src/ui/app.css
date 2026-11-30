@@ -543,6 +543,26 @@ input::placeholder {
   display: none;
 }
 
+/* What the timetable can't vouch for on the date being viewed. */
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.warnings:empty {
+  margin-bottom: 0;
+}
+
+.warning {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
 /* The trains, laid out like a departure board: the time and where the train finishes
    are the biggest text, as those are what to match against the board. */
 .trains {
