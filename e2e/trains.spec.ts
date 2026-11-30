@@ -122,3 +122,51 @@ test.describe("on a device on Melbourne time", () => {
     await expect(page.getByLabel("Depart after", { exact: true })).toBeVisible();
   });
 });
+
+test.describe("with a keyboard", () => {
+  test.skip(({ isMobile }) => isMobile, "Phones have no Tab key");
+  test.use({ viewport: { width: 800, height: 700 } });
+
+  /** Puts the top of `index`'s row just under the bottom of the sticky controls. */
+  async function tuckUnderControls(page: Page, index: number) {
+    const controls = await page.locator(".controls").boundingBox();
+    const row = await rows(page).nth(index).boundingBox();
+    if (controls === null || row === null) {
+      throw new Error("The controls or the row aren't shown");
+    }
+    await page.mouse.wheel(0, row.y - (controls.y + controls.height) + 20);
+    await expect
+      .poll(async () => (await rows(page).nth(index).boundingBox())?.y ?? 0)
+      .toBeLessThan(controls.y + controls.height);
+  }
+
+  /** The focused row lies wholly below the sticky controls and within the viewport. */
+  async function expectClearOfControls(page: Page, index: number) {
+    await expect(rows(page).nth(index).getByRole("button")).toBeFocused();
+    await expect
+      .poll(async () => {
+        const controls = await page.locator(".controls").boundingBox();
+        const row = await rows(page).nth(index).boundingBox();
+        return controls !== null && row !== null && row.y >= controls.y + controls.height;
+      })
+      .toBe(true);
+    await expect(rows(page).nth(index)).toBeInViewport({ ratio: 1 });
+  }
+
+  for (const withNotice of [false, true]) {
+    test(`a row focused from below scrolls clear of the sticky controls${withNotice ? ", made taller by a notice" : ""}`, async ({
+      page,
+    }) => {
+      await page.goto(`./?from=SSS&to=LRA${withNotice ? "&trip=20261130.9999" : ""}`);
+      if (withNotice) {
+        await expect(page.getByRole("status")).toHaveText(/Train 9999 isn't in the timetable/);
+      }
+      await page.getByRole("button", { name: "Later trains" }).click();
+      await expect(rows(page)).toHaveCount(16);
+      await rows(page).nth(6).getByRole("button").focus();
+      await tuckUnderControls(page, 5);
+      await page.keyboard.press("Shift+Tab");
+      await expectClearOfControls(page, 5);
+    });
+  }
+});

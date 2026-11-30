@@ -155,6 +155,12 @@ input::placeholder {
     top: 0;
     z-index: 1;
   }
+
+  /* Whatever is scrolled to, such as a row that gets focus, lands below the sticky
+     controls instead of under them. The app keeps --controls-height current. */
+  html {
+    scroll-padding-top: calc(var(--controls-height, 0px) + 0.5rem);
+  }
 }
 
 .search-form {

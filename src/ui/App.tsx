@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { StationIndex } from "../core/stationIndex.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { BoardView } from "./BoardView.tsx";
@@ -50,9 +51,11 @@ export function App() {
 
 function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex }) {
   const showRecents = from.value === undefined || to.value === undefined;
+  const controls = useRef<HTMLDivElement>(null);
+  useStickyControls(controls);
   return (
     <>
-      <div class="controls">
+      <div class="controls" ref={controls}>
         <Notice />
         <SearchForm timetable={timetable} />
         {showRecents && <Recents stations={timetable.stations} index={index} />}
@@ -67,6 +70,49 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
       <StopsDialog timetable={timetable} index={index} />
     </>
   );
+}
+
+/**
+ * Keeps keyboard focus clear of the sticky controls. `--controls-height` on the root
+ * element follows the controls' height, which changes with a notice or Recents, and the
+ * stylesheet pads the page's scroll area by it, so scrolling to an element stops below
+ * the controls. Firefox doesn't apply that padding when focus moves to an element it
+ * sees as already on screen, so a focused element still under the controls is scrolled
+ * into view here, which does apply it.
+ */
+function useStickyControls(controls: { current: HTMLElement | null }) {
+  useLayoutEffect(() => {
+    const element = controls.current;
+    if (element === null) {
+      return undefined;
+    }
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty("--controls-height", `${String(element.offsetHeight)}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.matches(":focus-visible") &&
+        !element.contains(target) &&
+        target.closest("dialog") === null &&
+        getComputedStyle(element).position === "sticky" &&
+        target.getBoundingClientRect().top < element.getBoundingClientRect().bottom
+      ) {
+        target.scrollIntoView({ block: "nearest" });
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", onFocusIn);
+      root.style.removeProperty("--controls-height");
+    };
+  }, [controls]);
 }
 
 /**
