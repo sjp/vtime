@@ -39,6 +39,7 @@ describe("linkPreviewTags", () => {
     expect(content("og:image")).toBe("https://example.org/vtime/preview.png");
     expect(content("og:image:width")).toBe("1200");
     expect(content("og:image:height")).toBe("630");
+    expect(content("og:image:alt")).toContain("a clock whose hands are lengths of rail track");
     expect(content("twitter:card")).toBe("summary_large_image");
   });
 });

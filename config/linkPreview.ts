@@ -2,7 +2,8 @@ import type { HtmlTagDescriptor, Plugin } from "vite";
 
 /** The preview picture in public/. */
 const PREVIEW = { path: "preview.png", width: 1200, height: 630 };
-const PREVIEW_ALT = "A colourful magic-eye picture of a rocket lifting off";
+const PREVIEW_ALT =
+  "The vtime icon, a clock whose hands are lengths of rail track, beside the name vtime and the question “Which V/Line train do I catch?”";
 
 /**
  * The site's address with a trailing slash, from a `SITE_URL` such as
