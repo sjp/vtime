@@ -5,6 +5,7 @@ import { addDays, formatDay, melbourneParts } from "../core/time.ts";
 import type { Timetable } from "../core/timetable.ts";
 import { JourneyRow } from "./JourneyRow.tsx";
 import { at, from, now, rememberPair, to } from "./state.ts";
+import { TimeControl } from "./TimeControl.tsx";
 import { useJourneys } from "./useJourneys.ts";
 
 /** How many trains the list starts with, and how many more Later adds. */
@@ -24,7 +25,12 @@ export function TrainsView({ timetable, index }: { timetable: Timetable; index: 
   }
   // A new search starts again with the first few trains.
   const key = `${String(fromIdx)}>${String(toIdx)}@${String(at.value)}`;
-  return <TrainList key={key} timetable={timetable} index={index} from={fromIdx} to={toIdx} />;
+  return (
+    <>
+      <TimeControl timetable={timetable} />
+      <TrainList key={key} timetable={timetable} index={index} from={fromIdx} to={toIdx} />
+    </>
+  );
 }
 
 /** Splits journeys into runs departing on the same day, keeping their order. */

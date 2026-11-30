@@ -500,6 +500,38 @@ input::placeholder {
   font-size: 0.875rem;
 }
 
+/* The time to list trains from, and the date and time field it opens. */
+.time-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.time-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.time-panel[hidden] {
+  display: none;
+}
+
+.time-panel label {
+  display: flex;
+  flex-direction: column;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.time-panel input {
+  width: auto;
+  color: var(--fg);
+}
+
 /* The trains, laid out like a departure board: the time and where the train finishes
    are the biggest text, as those are what to match against the board. */
 .trains {

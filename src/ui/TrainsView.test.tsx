@@ -7,7 +7,7 @@ import { act } from "../test/act.ts";
 import { App } from "./App.tsx";
 import { loadTimetable } from "./data/timetable.ts";
 import { JourneyRow } from "./JourneyRow.tsx";
-import { recents, startState } from "./state.ts";
+import { at, recents, startState } from "./state.ts";
 
 vi.mock(import("../core/search.ts"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -161,10 +161,41 @@ describe("with both stations chosen", () => {
   });
 });
 
+describe("the departure time", () => {
+  test("opens a Melbourne date and time field, and goes back to now", async () => {
+    await open("?from=SSS&to=LRA");
+    const toggle = screen.getByRole("button", { name: "Departing: Now" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const field = screen.getByLabelText<HTMLInputElement>("Depart after");
+    expect(field.value).toBe("2026-11-30T18:00");
+    expect(field.min).toBe("2026-11-29T00:00");
+    expect(field.max).toBe("2026-12-01T23:59");
+    fireEvent.input(field, { target: { value: "2026-12-01T07:00" } });
+    expect(location.search).toBe("?from=SSS&to=LRA&at=2026-12-01T07:00");
+    expect(times()[0]).toBe("07:05");
+    expect(screen.getByRole("button", { name: "Departing: Tue 1 Dec 07:00" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+    expect(at.value).toBeUndefined();
+    expect(times()[0]).toBe("18:12");
+  });
+
+  test("ignores a time outside the timetable", async () => {
+    await open("?from=SSS&to=LRA");
+    fireEvent.click(screen.getByRole("button", { name: "Departing: Now" }));
+    fireEvent.input(screen.getByLabelText("Depart after"), {
+      target: { value: "2026-12-05T07:00" },
+    });
+    expect(at.value).toBeUndefined();
+  });
+});
+
 describe("empty states", () => {
   test("asks for both stations", async () => {
     await open("?from=SSS");
     expect(screen.getByText("Choose where you're travelling from and to.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Departing: Now" })).toBeNull();
   });
 
   test("says when no direct trains run between the stations, and doesn't remember them", async () => {
