@@ -13,6 +13,10 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
   the browsers first with `npx playwright install --with-deps chromium firefox webkit`.
 - `npm run check` lints, checks formatting and reports unused exports; `npm run fmt`
   formats the code.
+- `npm run timetable` downloads the GTFS Schedule feed and builds the V/Line timetable
+  into `public/timetable.json` (not committed) for the dev server. It refuses to write a
+  timetable that fails its sanity checks. Its options, such as building from a local
+  feed, are described at the top of `scripts/build-timetable.ts`.
 
 ## Licence
 
