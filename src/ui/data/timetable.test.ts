@@ -211,3 +211,39 @@ test("shows an error with Retry, and logs it, when loading fails unexpectedly", 
   expect(log).toHaveBeenCalledWith(expect.any(TypeError));
   log.mockRestore();
 });
+
+/** Stands in for the request the page starts before the app runs. */
+function earlyRequest(respond: (signal: AbortSignal) => Promise<Response>): AbortController {
+  const controller = new AbortController();
+  window.vtimeTimetable = { response: respond(controller.signal), controller };
+  return controller;
+}
+
+test("takes over the request the page started, and makes its own on retry", async () => {
+  earlyRequest(() => Promise.resolve(jsonResponse(realJson)));
+  const fetch = mockFetch(() => jsonResponse(realJson));
+  await loadTimetable();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: false });
+  expect(window.vtimeTimetable).toBe("taken");
+  await loadTimetable();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("./timetable.json", requestWith("no-cache"));
+});
+
+test("gives up on the page's request when it stalls, and falls back to a saved copy", async () => {
+  const early = earlyRequest((signal) => stalled({ signal }));
+  const fetch = mockFetch(() => jsonResponse(realJson));
+  const loading = loadTimetable();
+  await vi.advanceTimersByTimeAsync(15_000);
+  await loading;
+  expect(early.signal.reason).toMatchObject({ name: "TimeoutError" });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("./timetable.json", requestWith("force-cache"));
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: true });
+});
+
+test("marks the page's request taken when there is none yet, so none starts later", async () => {
+  delete window.vtimeTimetable;
+  mockFetch(() => jsonResponse(realJson));
+  await loadTimetable();
+  expect(window.vtimeTimetable).toBe("taken");
+});

@@ -1,7 +1,9 @@
 // The timetable, fetched, checked and indexed once on startup, and shared with the UI as
-// a signal. Retrying starts a fresh load.
+// a signal. The first load takes over the request the page started early, if there is
+// one; retrying starts a fresh load.
 
 import { signal, type ReadonlySignal } from "@preact/signals";
+import type { EarlyTimetable } from "../../earlyTimetable.ts";
 import { buildIndex, type StationIndex } from "../../core/stationIndex.ts";
 import { parseTimetable, TimetableFormatError, type Timetable } from "../../core/timetable.ts";
 
@@ -56,10 +58,36 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function attempt(cache: RequestCache, abort: AbortSignal): Promise<Attempt> {
+/** Starts a request for the timetable, which `abort` cancels, download included. */
+type StartRequest = (abort: AbortSignal) => Promise<Response>;
+
+function request(cache: RequestCache): StartRequest {
+  return (abort) => fetch(TIMETABLE_URL, { cache, signal: abort });
+}
+
+/**
+ * The request the page started before the app ran, the first time it's asked for. Later
+ * loads, such as a retry, start their own. Asking marks the request taken even when there
+ * is none yet, so a page script that runs after the app doesn't start one.
+ */
+function takeEarlyRequest(): StartRequest | undefined {
+  const early: EarlyTimetable | "taken" | undefined = window.vtimeTimetable;
+  window.vtimeTimetable = "taken";
+  if (early === undefined || early === "taken") {
+    return undefined;
+  }
+  return (abort) => {
+    abort.addEventListener("abort", () => {
+      early.controller.abort(abort.reason);
+    });
+    return early.response;
+  };
+}
+
+async function attempt(start: StartRequest, abort: AbortSignal): Promise<Attempt> {
   let response: Response;
   try {
-    response = await fetch(TIMETABLE_URL, { cache, signal: abort });
+    response = await start(abort);
   } catch (error) {
     return { status: "unreachable", message: describe(error) };
   }
@@ -98,7 +126,7 @@ async function attempt(cache: RequestCache, abort: AbortSignal): Promise<Attempt
  * Runs an attempt, giving up after `timeout` ms. The timer is a plain `setTimeout`
  * rather than `AbortSignal.timeout`, so fake clocks in tests can move it on.
  */
-async function attemptWithin(cache: RequestCache, timeout: number): Promise<Attempt> {
+async function attemptWithin(start: StartRequest, timeout: number): Promise<Attempt> {
   const controller = new AbortController();
   const seconds = String(timeout / 1000);
   const timer = setTimeout(() => {
@@ -107,7 +135,7 @@ async function attemptWithin(cache: RequestCache, timeout: number): Promise<Atte
     );
   }, timeout);
   try {
-    return await attempt(cache, controller.signal);
+    return await attempt(start, controller.signal);
   } finally {
     clearTimeout(timer);
   }
@@ -115,8 +143,9 @@ async function attemptWithin(cache: RequestCache, timeout: number): Promise<Atte
 
 async function fetchTimetable(): Promise<TimetableState> {
   // no-cache revalidates with the server, so a new timetable shows up on the next visit
-  // while an unchanged one still comes from the cache.
-  const fresh = await attemptWithin("no-cache", NETWORK_TIMEOUT);
+  // while an unchanged one still comes from the cache. The page's early request is made
+  // the same way.
+  const fresh = await attemptWithin(takeEarlyRequest() ?? request("no-cache"), NETWORK_TIMEOUT);
   if (fresh.status === "ready") {
     return { ...fresh, unchecked: false };
   }
@@ -125,7 +154,7 @@ async function fetchTimetable(): Promise<TimetableState> {
   }
   // The server couldn't be reached, as on a train out of signal. A copy the browser saved
   // on an earlier visit is better than nothing, so use it if there is one.
-  const saved = await attemptWithin("force-cache", CACHE_TIMEOUT);
+  const saved = await attemptWithin(request("force-cache"), CACHE_TIMEOUT);
   if (saved.status === "ready") {
     return { ...saved, unchecked: true };
   }
