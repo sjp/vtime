@@ -98,3 +98,27 @@ test("moves focus to the first train even when a clock tick's render is still se
   await page.clock.runFor(1000);
   await expect(rows(page).first().getByRole("button")).toBeFocused();
 });
+
+test.describe("on a device on Perth time", () => {
+  test.use({ timezoneId: "Australia/Perth" });
+
+  test("says the times are Melbourne time, and labels the field so", async ({ page }) => {
+    await page.goto("./?from=SSS&to=LRA");
+    await expect(page.getByText("Times are Melbourne time")).toBeVisible();
+    await expect(rows(page).first()).toContainText("18:12");
+    await page.getByRole("button", { name: "Departing: Now" }).click();
+    await expect(page.getByLabel("Depart after (Melbourne time)", { exact: true })).toBeVisible();
+  });
+});
+
+test.describe("on a device on Melbourne time", () => {
+  test.use({ timezoneId: "Australia/Melbourne" });
+
+  test("doesn't label the times", async ({ page }) => {
+    await page.goto("./?from=SSS&to=LRA");
+    await expect(rows(page).first()).toContainText("18:12");
+    await expect(page.getByText("Times are Melbourne time")).toHaveCount(0);
+    await page.getByRole("button", { name: "Departing: Now" }).click();
+    await expect(page.getByLabel("Depart after", { exact: true })).toBeVisible();
+  });
+});

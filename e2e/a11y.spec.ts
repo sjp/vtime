@@ -58,6 +58,20 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectAccessible(page);
     });
 
+    test.describe("on a device on Perth time", () => {
+      test.use({ timezoneId: "Australia/Perth" });
+
+      test("the note that times are Melbourne time has no accessibility violations", async ({
+        page,
+      }) => {
+        await page.goto("./?from=SSS&to=LRA");
+        await expect(page.getByText("Times are Melbourne time")).toBeVisible();
+        await page.getByRole("button", { name: "Departing: Now" }).click();
+        await expect(page.getByLabel("Depart after (Melbourne time)")).toBeVisible();
+        await expectAccessible(page);
+      });
+    });
+
     test.describe("at 19:00", () => {
       test.use({ melbourneTime: "2026-11-30T19:00" });
 
