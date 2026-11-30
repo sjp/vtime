@@ -155,6 +155,15 @@ describe("with both stations chosen", () => {
     expect(times().slice(2, 5)).toEqual(["23:30", "00:15", "01:15"]);
   });
 
+  test("moves focus to the first train when Earlier trains runs out and goes", async () => {
+    await open("?from=SSS&to=LRA&at=2026-11-29T00:30");
+    const earlier = screen.getByRole("button", { name: "Earlier trains" });
+    earlier.focus();
+    fireEvent.click(earlier);
+    expect(screen.queryByRole("button", { name: "Earlier trains" })).toBeNull();
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
   test("adds the pair to the recent searches once it has trains", async () => {
     await open("?from=SSS&to=LRA");
     expect(recents.value).toEqual([{ from: "SSS", to: "LRA" }]);
