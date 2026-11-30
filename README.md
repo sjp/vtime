@@ -20,6 +20,16 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
 - `npm run timetable:fixture` rebuilds `timetable.json` in each GTFS test fixture under
   `scripts/fixtures/`. CI fails if the committed copies are out of date.
 
+## Melbourne time
+
+Timetables, departure times and "today" are always in Melbourne time, whatever the
+device's time zone, so a phone set to another zone still shows the times on the station
+board. `src/core/time.ts` is the only module that converts between instants, dates and
+clock times. Everything else calls its helpers and never reads local time from a `Date`:
+the lint rule `no-restricted-properties` in `.oxlintrc.json` fails `npm run check` on
+calls such as `getHours()`, `toLocaleTimeString()` or `Intl.DateTimeFormat` anywhere else.
+Its unit tests run under several device time zones to prove the result doesn't change.
+
 ## Licence
 
 Timetable data © State of Victoria (Department of Transport and Planning), licensed under

@@ -146,6 +146,90 @@
     "typescript/no-confusing-non-null-assertion": "error",
     "typescript/method-signature-style": ["error", "property"],
     "typescript/consistent-return": "error",
+    "no-restricted-properties": [
+      "error",
+      {
+        "property": "getFullYear",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getYear",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getMonth",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getDate",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getDay",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getHours",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getMinutes",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "getTimezoneOffset",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setFullYear",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setYear",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setMonth",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setDate",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setHours",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "setMinutes",
+        "message": "It reads or sets the device's local time, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times."
+      },
+      {
+        "property": "toLocaleString",
+        "message": "It formats in the device's local time zone, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times (or Intl.NumberFormat for numbers)."
+      },
+      {
+        "property": "toLocaleDateString",
+        "message": "It formats in the device's local time zone, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times (or Intl.NumberFormat for numbers)."
+      },
+      {
+        "property": "toLocaleTimeString",
+        "message": "It formats in the device's local time zone, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times (or Intl.NumberFormat for numbers)."
+      },
+      {
+        "property": "toDateString",
+        "message": "It formats in the device's local time zone, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times (or Intl.NumberFormat for numbers)."
+      },
+      {
+        "property": "toTimeString",
+        "message": "It formats in the device's local time zone, but timetable times are Melbourne time whatever the device's time zone. Use the helpers in src/core/time.ts, the only module allowed to convert dates and times (or Intl.NumberFormat for numbers)."
+      },
+      {
+        "object": "Intl",
+        "property": "DateTimeFormat",
+        "message": "Date and time formatting belongs in src/core/time.ts, the only module allowed to convert dates and times, so that every time is shown in Melbourne time whatever the device's time zone."
+      }
+    ],
     "eslint/curly": ["error", "all"],
     "eslint/eqeqeq": ["error", "always"],
     "eslint/no-var": "error",
@@ -290,6 +374,12 @@
     "oxc/bad-bitwise-operator": "error"
   },
   "overrides": [
+    {
+      "files": ["src/core/time.ts"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
     {
       "files": ["**/*.test.ts", "**/*.test.tsx", "src/test/**"],
       "rules": {
