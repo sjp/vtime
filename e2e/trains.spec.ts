@@ -79,3 +79,22 @@ test("moves focus to the first train when there are no more earlier trains", asy
   await expect(earlier).toHaveCount(0);
   await expect(rows(page).first().getByRole("button")).toBeFocused();
 });
+
+test("moves focus to the first train even when a clock tick's render is still settling", async ({
+  page,
+}) => {
+  await page.goto("./?from=SSS&to=LRA&at=2026-11-29T00:30");
+  const earlier = page.getByRole("button", { name: "Earlier trains" });
+  await earlier.waitFor();
+  await page.clock.runFor(1000);
+  // With the clock paused, a tick re-renders the list but its effects wait for the next
+  // frame, so they are still pending when the button is pressed and run before the
+  // click's own render.
+  await page.clock.pauseAt(Date.UTC(2026, 10, 30, 7, 0, 30));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await earlier.focus();
+  await page.keyboard.press("Enter");
+  await expect(earlier).toHaveCount(0);
+  await page.clock.runFor(1000);
+  await expect(rows(page).first().getByRole("button")).toBeFocused();
+});
