@@ -85,8 +85,9 @@ export default defineConfig({
     linkPreview(),
     devTimetableHint(fileURLToPath(new URL("public/timetable.json", import.meta.url))),
   ],
-  // Never inline assets as data: URLs, which the CSP blocks.
-  build: { assetsInlineLimit: 0 },
+  // Never inline assets as data: URLs, which the CSP blocks. The build is a single chunk
+  // with nothing to preload, so it doesn't need Vite's modulepreload polyfill.
+  build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } },
   // Agent worktrees live under .claude/; keep their copies of the tests out of the run.
   // e2e/ is reserved for Playwright browser tests.
   // src/test/fakeClock.ts puts every test on fake timers starting at TEST_TIME.
