@@ -107,7 +107,7 @@ main {
 }
 
 button,
-select {
+input {
   min-height: var(--target);
   border: 1px solid var(--control-border);
   border-radius: 0.5rem;
@@ -123,10 +123,15 @@ button {
   cursor: pointer;
 }
 
-select {
+input {
   width: 100%;
   min-width: 0;
   padding: 0 0.5rem;
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 :focus-visible {
@@ -178,6 +183,95 @@ select {
 
 .search-form label {
   color: var(--muted);
+}
+
+/* The station picker: a text field with a clear button inside its right edge, and the
+   list of stations dropping down below it. */
+.combobox {
+  position: relative;
+  min-width: 0;
+}
+
+.combobox input {
+  padding-right: var(--target);
+}
+
+.combobox-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--target);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  /* Tall enough to scroll through on a small screen, with the field still in view. */
+  max-height: min(24rem, 60vh);
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2);
+}
+
+.combobox-list[hidden] {
+  display: none;
+}
+
+.combobox-group {
+  padding: 0.5rem 0.75rem 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.combobox-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--target);
+  padding: 0.25rem 0.75rem;
+  border-left: 4px solid transparent;
+  cursor: pointer;
+}
+
+.combobox-option[aria-selected="true"] {
+  border-left-color: var(--accent);
+  background: var(--surface);
+}
+
+.combobox-option[aria-disabled="true"] {
+  cursor: default;
+}
+
+.combobox-option[aria-disabled="true"] .option-name {
+  color: var(--muted);
+}
+
+.combobox-option mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+}
+
+.option-detail {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (hover: hover) {
+  .combobox-option:not([aria-disabled="true"]):hover {
+    background: var(--surface);
+  }
 }
 
 .swap {
