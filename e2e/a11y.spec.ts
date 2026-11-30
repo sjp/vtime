@@ -33,6 +33,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     }) => {
       await page.goto("./?from=SSS&to=LRA");
       await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Lara");
+      // The pair is remembered once its trains are listed.
+      await expect(page.locator(".journey").first()).toBeVisible();
       // Leaves Southern Cross → Lara among the recents, shown while To is empty, and
       // a notice about the unknown station.
       await page.goto("./?from=SSS&to=XYZ&view=board");
@@ -54,6 +56,26 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Departing: Now" }).click();
       await expect(page.getByLabel("Depart after")).toBeVisible();
       await expectAccessible(page);
+    });
+
+    test.describe("at 19:00", () => {
+      test.use({ melbourneTime: "2026-11-30T19:00" });
+
+      test("the board, with ticks, dimmed crosses, a departed train and the filter, has no accessibility violations", async ({
+        page,
+      }) => {
+        await page.goto("./?from=SSS&to=LRA&view=board");
+        await page.getByRole("button", { name: "Earlier trains" }).click();
+        await expect(page.getByText("departed").first()).toBeVisible();
+        await expect(page.getByText("doesn't stop at Lara").first()).toBeVisible();
+        await expectAccessible(page);
+        await page.getByRole("button", { name: "Only trains to Lara" }).click();
+        await expect(page.getByText("doesn't stop at Lara")).toHaveCount(0);
+        await expectAccessible(page);
+        await page.goto("./?from=SSS&view=board");
+        await expect(page.getByText("Geelong line").first()).toBeVisible();
+        await expectAccessible(page);
+      });
     });
 
     test("the empty states of the Trains view have no accessibility violations", async ({
