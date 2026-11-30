@@ -30,8 +30,8 @@ test(
     test.skip(!REAL_DATA, "Set E2E_REAL_DATA=1 to test a build that serves the real timetable");
     // The app loads the real timetable and finds both stations of a shared link.
     await page.goto("./?from=SSS&to=GEL");
-    await expect(page.getByRole("combobox", { name: "From" })).toHaveValue("SSS");
-    await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("GEL");
+    await expect(page.getByRole("combobox", { name: "From" })).toHaveValue("Southern Cross");
+    await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Geelong");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveCount(0);
     // Fetched by the page, the way the app fetches it, so the CSP and serving path apply.

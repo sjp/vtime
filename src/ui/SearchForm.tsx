@@ -1,54 +1,43 @@
-import type { Signal } from "@preact/signals";
-import type { Station } from "../core/timetable.ts";
-import { from, swap, to } from "./state.ts";
-
-/**
- * A plain list of stations, A–Z, with nothing chosen at first. The value is the station
- * code.
- */
-function StationSelect({
-  id,
-  label,
-  stations,
-  value,
-}: {
-  id: string;
-  label: string;
-  stations: readonly Station[];
-  value: Signal<string | undefined>;
-}) {
-  return (
-    <div class="field">
-      <label for={id}>{label}</label>
-      <select
-        id={id}
-        value={value.value ?? ""}
-        onChange={(event) => {
-          const code = event.currentTarget.value;
-          value.value = code === "" ? undefined : code;
-        }}
-      >
-        <option value="">Choose a station</option>
-        {stations.map((station) => (
-          <option key={station.code} value={station.code}>
-            {station.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
+import type { Timetable } from "../core/timetable.ts";
+import { StationPicker } from "./StationPicker.tsx";
+import { from, recents, setPair, swap, to } from "./state.ts";
 
 /** The From and To stations, with a button between them that swaps them. */
-export function SearchForm({ stations }: { stations: readonly Station[] }) {
-  const sorted = stations.toSorted((a, b) => a.name.localeCompare(b.name, "en"));
+export function SearchForm({ timetable }: { timetable: Timetable }) {
+  const recent = recents.value.flatMap((pair) => [pair.from, pair.to]);
   return (
     <div class="search-form">
-      <StationSelect id="from" label="From" stations={sorted} value={from} />
+      <StationPicker
+        id="from"
+        label="From"
+        stations={timetable.stations}
+        lines={timetable.lines}
+        value={from.value}
+        recent={recent}
+        onChange={(code) => {
+          // A journey can't start where it ends, so picking To's station as From
+          // clears To.
+          setPair({
+            from: code,
+            to: code !== undefined && code === to.value ? undefined : to.value,
+          });
+        }}
+      />
       <button type="button" class="swap" aria-label="Swap from and to" onClick={swap}>
         <span aria-hidden="true">⇅</span>
       </button>
-      <StationSelect id="to" label="To" stations={sorted} value={to} />
+      <StationPicker
+        id="to"
+        label="To"
+        stations={timetable.stations}
+        lines={timetable.lines}
+        value={to.value}
+        recent={recent}
+        unavailable={{ code: from.value, note: "same as From" }}
+        onChange={(code) => {
+          to.value = code;
+        }}
+      />
     </div>
   );
 }

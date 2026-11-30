@@ -49,7 +49,7 @@ function Shell({ timetable, index }: { timetable: Timetable; index: StationIndex
     <>
       <div class="controls">
         <Notice />
-        <SearchForm stations={timetable.stations} />
+        <SearchForm timetable={timetable} />
         {showRecents && <Recents stations={timetable.stations} index={index} />}
       </div>
       <ViewTabs>

@@ -32,7 +32,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
     }) => {
       await page.goto("./?from=SSS&to=LRA");
-      await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("LRA");
+      await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Lara");
       // Leaves Southern Cross → Lara among the recents, shown while To is empty, and
       // a notice about the unknown station.
       await page.goto("./?from=SSS&to=XYZ&view=board");
@@ -40,6 +40,24 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: "Southern Cross → Lara", exact: true }),
       ).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test("an open station list, with a match marked and a station disabled, has no accessibility violations", async ({
+      page,
+    }) => {
+      await page.goto("./?from=SSS");
+      const to = page.getByRole("combobox", { name: "To" });
+      await to.fill("s");
+      await expect(page.getByRole("option", { name: /^Southern Cross/ })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await expectAccessible(page);
+      await to.fill("");
+      await to.press("ArrowDown");
+      await expect(page.getByRole("group", { name: "Recent" })).toHaveCount(0);
+      await expect(page.getByRole("group", { name: "All stations" })).toBeVisible();
       await expectAccessible(page);
     });
 

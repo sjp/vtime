@@ -125,13 +125,12 @@ test("asks for a reload when the timetable is newer than the app", async () => {
 });
 
 describe("once the timetable is ready", () => {
-  const picker = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+  const picker = (name: string) => screen.getByRole<HTMLInputElement>("combobox", { name });
 
   test("fills the pickers from the address", async () => {
     await open("?from=SSS&to=LRA");
-    expect(picker("From").value).toBe("SSS");
-    expect(picker("To").value).toBe("LRA");
-    expect(picker("From").selectedOptions[0]?.textContent).toBe("Southern Cross");
+    expect(picker("From").value).toBe("Southern Cross");
+    expect(picker("To").value).toBe("Lara");
   });
 
   test("starts with empty pickers and a hint the first time", async () => {
@@ -143,9 +142,33 @@ describe("once the timetable is ready", () => {
 
   test("changes the search when a station is picked", async () => {
     await open("?from=SSS");
-    fireEvent.change(picker("To"), { target: { value: "GEL" } });
+    fireEvent.input(picker("To"), { target: { value: "geelong" } });
+    fireEvent.keyDown(picker("To"), { key: "Enter" });
     expect(location.search).toBe("?from=SSS&to=GEL");
+    expect(picker("To").value).toBe("Geelong");
     expect(screen.queryByText("Choose where you're travelling from and to.")).toBeNull();
+  });
+
+  test("won't let To be the From station, and clears To when From takes its station", async () => {
+    await open("?from=SSS&to=LRA");
+    fireEvent.input(picker("To"), { target: { value: "southern" } });
+    const [same] = screen.getAllByRole("option");
+    expect(same.getAttribute("aria-disabled")).toBe("true");
+    expect(same.textContent).toContain("same as From");
+    fireEvent.keyDown(picker("To"), { key: "Escape" });
+    fireEvent.input(picker("From"), { target: { value: "lara" } });
+    fireEvent.keyDown(picker("From"), { key: "Enter" });
+    expect(location.search).toBe("?from=LRA");
+    expect(picker("To").value).toBe("");
+  });
+
+  test("lists stations from recent searches first in an empty picker", async () => {
+    writeRecents([{ from: "GEL", to: "SSS" }]);
+    await open();
+    fireEvent.keyDown(picker("From"), { key: "ArrowDown" });
+    const recent = screen.getByRole("group", { name: "Recent" });
+    expect(recent.textContent).toContain("Geelong");
+    expect(recent.textContent).toContain("Southern Cross");
   });
 
   test("swaps the stations and keeps focus on the swap button", async () => {
@@ -153,8 +176,8 @@ describe("once the timetable is ready", () => {
     const swap = screen.getByRole("button", { name: "Swap from and to" });
     swap.focus();
     fireEvent.click(swap);
-    expect(picker("From").value).toBe("LRA");
-    expect(picker("To").value).toBe("SSS");
+    expect(picker("From").value).toBe("Lara");
+    expect(picker("To").value).toBe("Southern Cross");
     expect(location.search).toBe("?from=LRA&to=SSS");
     expect(document.activeElement).toBe(swap);
   });
@@ -174,8 +197,8 @@ describe("once the timetable is ready", () => {
     );
     expect(recent.querySelectorAll("li")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Southern Cross → Lara" }));
-    expect(picker("From").value).toBe("SSS");
-    expect(picker("To").value).toBe("LRA");
+    expect(picker("From").value).toBe("Southern Cross");
+    expect(picker("To").value).toBe("Lara");
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
   });
 
@@ -183,7 +206,7 @@ describe("once the timetable is ready", () => {
     await open("?from=XYZ&to=LRA");
     expect(screen.getByRole("status").textContent).toContain("Unknown station 'XYZ'");
     expect(picker("From").value).toBe("");
-    expect(picker("To").value).toBe("LRA");
+    expect(picker("To").value).toBe("Lara");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("status")).toBeNull();
   });
