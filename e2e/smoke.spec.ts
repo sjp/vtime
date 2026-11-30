@@ -71,6 +71,37 @@ test.describe("when the timetable fails to load", () => {
     await expectReady(page);
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
+
+  test("the app gives up on a timetable that never arrives within 20 s, and offers to retry", async ({
+    page,
+  }) => {
+    let requests = 0;
+    const asked = { resolve: () => {} };
+    await page.route("**/timetable.json", () => {
+      // Never answers, like a stalled connection.
+      requests++;
+      asked.resolve();
+    });
+    const nextRequest = () =>
+      new Promise<void>((resolve) => {
+        asked.resolve = resolve;
+      });
+    let waiting = nextRequest();
+    await page.goto("./");
+    await waiting;
+    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    waiting = nextRequest();
+    await page.clock.runFor(15_000);
+    // The app then looks for a copy saved on an earlier visit, which doesn't answer either.
+    await waiting;
+    expect(requests).toBe(2);
+    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    await page.clock.runFor(5_000);
+    await expect(page.getByRole("alert")).toContainText(
+      "Couldn't load the timetable. Check your connection and try again.",
+    );
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
 });
 
 test("the page fetches only from its own origin, requires Trusted Types and sends no referrer", async ({
