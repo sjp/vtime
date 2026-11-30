@@ -1,13 +1,76 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./guard.ts";
+
+/**
+ * Holds back the page's timetable request until the returned function is called, then
+ * lets it through to the fixture timetable.
+ */
+async function holdTimetable(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/timetable.json", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return release;
+}
+
+async function expectReady(page: Page) {
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("combobox", { name: "From" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "To" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Trains" })).toHaveAttribute("aria-selected", "true");
+}
 
 test("the app loads the timetable without console errors or CSP violations", async ({ page }) => {
   await page.goto("./", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { level: 1, name: "vtime" })).toBeVisible();
-  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expectReady(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Choose where you're travelling from and to.")).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText(
     "Timetable data © State of Victoria (Department of Transport and Planning), CC BY 4.0",
   );
+  await expect(page.getByRole("contentinfo")).toContainText(
+    "Timetable only: no live delays, cancellations or platforms.",
+  );
+});
+
+test("the app shows a loading state until the timetable arrives", async ({ page }) => {
+  const release = await holdTimetable(page);
+  await page.goto("./");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByRole("status")).toHaveText("Loading the timetable…");
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  release();
+  await expectReady(page);
+  await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+test.describe("when the timetable fails to load", () => {
+  // Browsers log the failed request as an error.
+  test.use({ consoleErrors: "allow" });
+
+  test("the app offers to retry, and loads on retry", async ({ page }) => {
+    let failures = 1;
+    await page.route("**/timetable.json", async (route) => {
+      if (failures > 0) {
+        failures--;
+        await route.fulfill({ status: 500, body: "Server error" });
+      } else {
+        await route.fallback();
+      }
+    });
+    await page.goto("./");
+    await expect(page.getByRole("alert")).toContainText(
+      "Couldn't load the timetable. Check your connection and try again.",
+    );
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expectReady(page);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
 });
 
 test("the page fetches only from its own origin, requires Trusted Types and sends no referrer", async ({
@@ -21,6 +84,13 @@ test("the page fetches only from its own origin, requires Trusted Types and send
     expect.arrayContaining(["connect-src 'self'", "require-trusted-types-for 'script'"]),
   );
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+});
+
+test("the clock starts at Monday 2026-11-30 18:00 in Melbourne", async ({ page }) => {
+  await page.goto("./");
+  const now = await page.evaluate(() => Date.now());
+  expect(now).toBeGreaterThanOrEqual(Date.UTC(2026, 10, 30, 7, 0, 0));
+  expect(now).toBeLessThan(Date.UTC(2026, 10, 30, 7, 5, 0));
 });
 
 test.describe("Trusted Types", () => {

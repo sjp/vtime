@@ -19,10 +19,51 @@ async function expectAccessible(page: Page) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`the home page has no accessibility violations in ${colorScheme} mode`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("./");
-    await expect(page.getByRole("heading", { level: 1, name: "vtime" })).toBeVisible();
-    await expectAccessible(page);
+  test.describe(`in ${colorScheme} mode`, () => {
+    test.use({ colorScheme });
+
+    test("the first visit has no accessibility violations", async ({ page }) => {
+      await page.goto("./");
+      await expect(page.getByRole("combobox", { name: "From" })).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test("a search, with recents and a notice, has no accessibility violations", async ({
+      page,
+    }) => {
+      await page.goto("./?from=SSS&to=LRA");
+      await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("LRA");
+      // Leaves Southern Cross → Lara among the recents, shown while To is empty, and
+      // a notice about the unknown station.
+      await page.goto("./?from=SSS&to=XYZ&view=board");
+      await expect(page.getByRole("status")).toHaveText(/Unknown station 'XYZ'/);
+      await expect(
+        page.getByRole("button", { name: "Southern Cross → Lara", exact: true }),
+      ).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test("the loading state has no accessibility violations", async ({ page }) => {
+      await page.route("**/timetable.json", () => {
+        // Never answers, so the app stays loading.
+      });
+      await page.goto("./");
+      await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+      await expectAccessible(page);
+    });
+
+    test.describe("when the timetable fails to load", () => {
+      // Browsers log the failed request as an error.
+      test.use({ consoleErrors: "allow" });
+
+      test("the error state has no accessibility violations", async ({ page }) => {
+        await page.route("**/timetable.json", (route) =>
+          route.fulfill({ status: 500, body: "Server error" }),
+        );
+        await page.goto("./");
+        await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+        await expectAccessible(page);
+      });
+    });
   });
 }
