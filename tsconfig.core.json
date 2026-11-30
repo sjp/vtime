@@ -1,0 +1,44 @@
+{
+  /*
+   * The core logic in src/core, checked without the DOM library so that it can't use
+   * browser-only globals: it also runs in Node, in its unit tests and in the timetable
+   * build script. Node's types are included for the tests, which use Node globals.
+   *
+   * src/core/query.ts reads URLSearchParams, which only the DOM library declares, so the
+   * app project checks it instead.
+   */
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.core.tsbuildinfo",
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/core",
+    "rootDir": "./src/core",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedSideEffectImports": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/core"],
+  "exclude": ["src/core/query.ts", "src/core/query.test.ts"]
+}

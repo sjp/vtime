@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check": "oxlint --deny-warnings --report-unused-disable-directives && oxfmt --check && node scripts/unused-exports.mjs && node --test scripts/",
+    "check": "tsc -b tsconfig.core.json && oxlint --deny-warnings --report-unused-disable-directives && oxfmt --check && node scripts/unused-exports.mjs && node --test scripts/",
     "fmt": "oxfmt",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --testTimeout=30000",

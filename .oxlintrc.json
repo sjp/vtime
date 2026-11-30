@@ -397,6 +397,26 @@
           }
         ]
       }
+    },
+    {
+      "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["preact", "preact/*", "@preact/*", "@testing-library/preact"],
+                "message": "src/core is plain logic that runs in Node (tests and the timetable build script) as well as the browser, so it must not depend on Preact or signals. Put components and hooks in src/ui."
+              },
+              {
+                "group": ["../ui", "../ui/*", "**/ui/*"],
+                "message": "src/core must not import src/ui: the UI depends on the core, never the other way round."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
