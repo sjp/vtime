@@ -17,9 +17,15 @@ import { FEED_FILES, type FeedFiles } from "./gtfs-timetable.ts";
 
 const CKAN_URL = "https://opendata.transport.vic.gov.au/api/3/action/package_show?id=gtfs-schedule";
 
-/** Used when the open data portal's catalogue can't be reached or doesn't list the feed. */
+/** Used when the open data portal's catalogue can't be reached, doesn't list the feed, or lists one that fails. */
 const FALLBACK_FEED_URL =
   "https://opendata.transport.vic.gov.au/dataset/3f4e292e-7f8a-4ffe-831f-1953be0fe448/resource/8af7737c-5c9e-4022-aa98-911aa04370a7/download/gtfs.zip";
+
+/**
+ * The hosts the feed may be downloaded from, over https only: the open data portal. If the
+ * portal starts redirecting downloads to another host, that host must be added here.
+ */
+const FEED_HOSTS: ReadonlySet<string> = new Set(["opendata.transport.vic.gov.au"]);
 
 const VLINE_TRAIN_FEED = "1/google_transit.zip";
 
@@ -66,35 +72,53 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The feed's download address from the portal's catalogue, or the known address if that fails. */
-export async function findFeedUrl(): Promise<string> {
+/** Throws unless `url` is an https address on one of the feed's hosts. */
+function checkFeedUrl(url: string): void {
+  let parsed: URL;
   try {
-    const response = await fetch(CKAN_URL, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${String(response.status)}`);
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`${JSON.stringify(url)} isn't a valid URL`);
+  }
+  if (parsed.protocol !== "https:" || !FEED_HOSTS.has(parsed.hostname)) {
+    throw new Error(`${url} isn't an https address on ${[...FEED_HOSTS].join(" or ")}`);
+  }
+}
+
+/** The feed's download address from the portal's catalogue. */
+async function catalogueFeedUrl(fetcher: Fetch): Promise<string> {
+  const response = await fetcher(CKAN_URL, {
+    headers: HEADERS,
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${String(response.status)}`);
+  }
+  const body: unknown = await response.json();
+  const result = isRecord(body) ? body.result : undefined;
+  const resources = isRecord(result) && Array.isArray(result.resources) ? result.resources : [];
+  for (const resource of resources) {
+    if (
+      isRecord(resource) &&
+      typeof resource.format === "string" &&
+      resource.format.toUpperCase() === "ZIP" &&
+      typeof resource.url === "string"
+    ) {
+      checkFeedUrl(resource.url);
+      return resource.url;
     }
-    const body: unknown = await response.json();
-    const result = isRecord(body) ? body.result : undefined;
-    const resources = isRecord(result) && Array.isArray(result.resources) ? result.resources : [];
-    for (const resource of resources) {
-      if (
-        isRecord(resource) &&
-        typeof resource.format === "string" &&
-        resource.format.toUpperCase() === "ZIP" &&
-        typeof resource.url === "string"
-      ) {
-        log(`Feed URL from the catalogue: ${resource.url}`);
-        return resource.url;
-      }
+  }
+  throw new Error("no ZIP resource listed");
+}
+
+/** Throws if a response was redirected to a host the feed isn't expected on. */
+function checkFinalUrl(response: Response): void {
+  if (response.url !== "") {
+    try {
+      checkFeedUrl(response.url);
+    } catch (error) {
+      throw new Error(`redirected: ${describe(error)}`, { cause: error });
     }
-    throw new Error("no ZIP resource listed");
-  } catch (error) {
-    log(`Catalogue lookup failed (${describe(error)})`);
-    log(`Feed URL (fallback): ${FALLBACK_FEED_URL}`);
-    return FALLBACK_FEED_URL;
   }
 }
 
@@ -106,8 +130,8 @@ function feedHeaders(response: Response): Feed {
 }
 
 /** The feed's ETag and Last-Modified, from a HEAD request. */
-export async function headFeed(url: string): Promise<Feed> {
-  const response = await fetch(url, {
+async function headFeed(url: string, fetcher: Fetch): Promise<Feed> {
+  const response = await fetcher(url, {
     method: "HEAD",
     headers: HEADERS,
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
@@ -115,7 +139,38 @@ export async function headFeed(url: string): Promise<Feed> {
   if (!response.ok) {
     throw new Error(`HEAD ${url} failed: HTTP ${String(response.status)}`);
   }
+  checkFinalUrl(response);
   return feedHeaders(response);
+}
+
+/**
+ * The feed's download address and caching headers. The address is the one the portal's
+ * catalogue lists, if that is an https address on the portal and answers a HEAD request,
+ * and the known address otherwise.
+ */
+export async function findFeed(fetcher: Fetch = fetch): Promise<{ url: string; feed: Feed }> {
+  let url: string | undefined;
+  try {
+    url = await catalogueFeedUrl(fetcher);
+  } catch (error) {
+    log(`Catalogue lookup failed (${describe(error)})`);
+  }
+  if (url !== undefined && url !== FALLBACK_FEED_URL) {
+    try {
+      const feed = await headFeed(url, fetcher);
+      log(`Feed URL from the catalogue: ${url}`);
+      return { url, feed };
+    } catch (error) {
+      log(`The catalogue's feed URL ${url} failed (${describe(error)})`);
+    }
+  }
+  const feed = await headFeed(FALLBACK_FEED_URL, fetcher);
+  log(
+    url === FALLBACK_FEED_URL
+      ? `Feed URL from the catalogue: ${url}`
+      : `Feed URL (fallback): ${FALLBACK_FEED_URL}`,
+  );
+  return { url: FALLBACK_FEED_URL, feed };
 }
 
 /** Passes bytes through, failing once more than `maxBytes` have gone by. */
@@ -166,6 +221,7 @@ async function downloadOnce(
       `The feed is ${megabytes(length)}, over the ${megabytes(maxBytes)} download limit`,
     );
   }
+  checkFinalUrl(response);
   await pipeline(Readable.fromWeb(body), byteLimit(maxBytes), createWriteStream(path));
   return feedHeaders(response);
 }

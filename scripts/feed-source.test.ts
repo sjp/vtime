@@ -4,12 +4,53 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { strToU8, zipSync } from "fflate";
-import { downloadFeed, readFeedZip } from "./feed-source.ts";
+import { downloadFeed, findFeed, readFeedZip } from "./feed-source.ts";
 
+const CATALOGUE =
+  "https://opendata.transport.vic.gov.au/api/3/action/package_show?id=gtfs-schedule";
 const FALLBACK =
   "https://opendata.transport.vic.gov.au/dataset/3f4e292e-7f8a-4ffe-831f-1953be0fe448/resource/8af7737c-5c9e-4022-aa98-911aa04370a7/download/gtfs.zip";
+const LISTED = "https://opendata.transport.vic.gov.au/dataset/x/resource/y/download/gtfs.zip";
 
 const MB = 1024 * 1024;
+
+/** Runs `run` with console.error captured, and returns what it logged. */
+async function quietly(run: () => Promise<unknown>): Promise<string[]> {
+  const logged: string[] = [];
+  const error = console.error;
+  console.error = (line: string) => {
+    logged.push(line);
+  };
+  try {
+    await run();
+  } finally {
+    console.error = error;
+  }
+  return logged;
+}
+
+function catalogue(url: string): Response {
+  return Response.json({ result: { resources: [{ format: "ZIP", url }] } });
+}
+
+/** A fake fetch: the catalogue lists `listed`, and HEAD answers 200 for the URLs in `up`. */
+function fakeFetch(listed: string, up: string[]) {
+  const requests: string[] = [];
+  const fetcher = (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    requests.push(`${init?.method ?? "GET"} ${url}`);
+    if (url === CATALOGUE) {
+      return Promise.resolve(catalogue(listed));
+    }
+    return Promise.resolve(
+      new Response(null, {
+        status: up.includes(url) ? 200 : 404,
+        headers: { etag: `"${url.length.toString()}"` },
+      }),
+    );
+  };
+  return { fetcher, requests };
+}
 
 /** Overwrites the uncompressed size stated for every entry, in each header that has one. */
 function stateSize(zip: Uint8Array, size: number): Uint8Array {
@@ -31,6 +72,56 @@ const FEED_ZIP = zipSync({
   "trips.txt": strToU8("trip_id\nT\n"),
   "shapes.txt": strToU8("shape_id\nS\n"),
   "agency.txt": strToU8("agency_id\nA\n"),
+});
+
+await test("the catalogue's feed URL is used when it answers a HEAD request", async () => {
+  const { fetcher } = fakeFetch(LISTED, [LISTED, FALLBACK]);
+  let found: Awaited<ReturnType<typeof findFeed>> | undefined;
+  const logged = await quietly(async () => {
+    found = await findFeed(fetcher);
+  });
+  assert.equal(found?.url, LISTED);
+  assert.ok(logged.some((line) => line.includes(`from the catalogue: ${LISTED}`)));
+});
+
+await test("a catalogue URL that isn't https on the portal is never requested", async () => {
+  for (const bad of [
+    "http://opendata.transport.vic.gov.au/gtfs.zip",
+    "https://example.com/gtfs.zip",
+    "https://opendata.transport.vic.gov.au.example.com/gtfs.zip",
+    "file:///etc/passwd",
+    "not a url",
+  ]) {
+    const { fetcher, requests } = fakeFetch(bad, [bad, FALLBACK]);
+    let found: Awaited<ReturnType<typeof findFeed>> | undefined;
+    const logged = await quietly(async () => {
+      found = await findFeed(fetcher);
+    });
+    assert.equal(found?.url, FALLBACK, bad);
+    assert.deepEqual(requests, [`GET ${CATALOGUE}`, `HEAD ${FALLBACK}`], bad);
+    assert.ok(logged.some((line) => line.includes("Feed URL (fallback)")));
+  }
+});
+
+await test("the known feed URL is used when the catalogue's fails its HEAD request", async () => {
+  const { fetcher, requests } = fakeFetch(LISTED, [FALLBACK]);
+  let found: Awaited<ReturnType<typeof findFeed>> | undefined;
+  const logged = await quietly(async () => {
+    found = await findFeed(fetcher);
+  });
+  assert.deepEqual(found, {
+    url: FALLBACK,
+    feed: { etag: `"${FALLBACK.length.toString()}"`, lastModified: "" },
+  });
+  assert.deepEqual(requests, [`GET ${CATALOGUE}`, `HEAD ${LISTED}`, `HEAD ${FALLBACK}`]);
+  assert.ok(logged.some((line) => line.includes(`Feed URL (fallback): ${FALLBACK}`)));
+});
+
+await test("finding the feed fails when neither URL answers", async () => {
+  const { fetcher } = fakeFetch(LISTED, []);
+  await quietly(async () => {
+    await assert.rejects(findFeed(fetcher), /HEAD .* failed: HTTP 404/);
+  });
 });
 
 await test("a download whose stated length is over the limit fails without retrying", async () => {

@@ -29,7 +29,7 @@ import { gzipSync } from "node:zlib";
 import { melbourneParts } from "../src/core/time.ts";
 import type { Feed } from "../src/core/timetable.ts";
 import { buildFingerprint, skippableEtag, type BuildFingerprint } from "./build-fingerprint.ts";
-import { downloadFeed, findFeedUrl, headFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
+import { downloadFeed, findFeed, readFeedZip, readLocalFeed } from "./feed-source.ts";
 import { buildTimetable, type FeedFiles } from "./gtfs-timetable.ts";
 import { feedMeta, readFeedMeta, type FeedMeta } from "./feed-meta.ts";
 import { DEFAULT_LIMITS, sanityCheck, type Limits } from "./sanity-checks.ts";
@@ -106,8 +106,7 @@ function parseOptions(argv: string[]) {
 async function fetchLiveFeed(
   ifNoneMatch: string | undefined,
 ): Promise<{ files: FeedFiles; feed: Feed } | undefined> {
-  const url = await findFeedUrl();
-  const head = await headFeed(url);
+  const { url, feed: head } = await findFeed();
   log(`ETag: ${head.etag}, Last-Modified: ${head.lastModified}`);
   if (ifNoneMatch !== undefined && head.etag !== "" && head.etag === ifNoneMatch) {
     return undefined;
