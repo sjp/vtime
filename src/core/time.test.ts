@@ -4,6 +4,7 @@ import {
   dayOffset,
   formatClock,
   formatCountdown,
+  formatDay,
   formatLocalDateTime,
   isDeviceInMelbourneZone,
   melbourneParts,
@@ -175,6 +176,18 @@ describe.each(ZONES)("with the device in $zone", ({ zone, gmt, melbourne }) => {
       const now = serviceInstant("20261130", 1430);
       expect(formatCountdown(serviceInstant("20261130", 1445) - now)).toBe("in 15 min");
       expect(formatCountdown(serviceInstant("20261201", 5) - now)).toBe("in 15 min");
+    });
+  });
+
+  describe("formatDay", () => {
+    test("writes a date as a short weekday, day and month", () => {
+      expect(formatDay("20261130")).toBe("Mon 30 Nov");
+      expect(formatDay("20261201")).toBe("Tue 1 Dec");
+      expect(formatDay("20270126")).toBe("Tue 26 Jan");
+    });
+
+    test("rejects anything but a YYYYMMDD date", () => {
+      expect(() => formatDay("2026-12-01")).toThrow(RangeError);
     });
   });
 

@@ -146,6 +146,15 @@ export function formatClock(instant: number): string {
   return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
 }
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A YYYYMMDD date as a short weekday, day and month, e.g. "Tue 1 Dec". */
+export function formatDay(date: string): string {
+  const day = Number(date.slice(6));
+  return `${WEEKDAYS[weekdayOf(date)]} ${String(day)} ${MONTHS[Number(date.slice(4, 6)) - 1]}`;
+}
+
 /**
  * How many days after a YYYYMMDD date the Melbourne date of an instant is: 0 on the same
  * day, 1 the day after (shown as "+1" on arrivals after midnight), and so on.
