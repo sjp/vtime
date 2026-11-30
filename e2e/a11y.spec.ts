@@ -78,6 +78,21 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
     });
 
+    test.describe("weeks after the timetable was built", () => {
+      test.use({ melbourneTime: "2026-12-20T18:00" });
+
+      test("the warnings, with the time field explaining a date it can't search, have no accessibility violations", async ({
+        page,
+      }) => {
+        await page.goto("./?from=SSS&to=LRA");
+        await expect(page.locator(".warning")).toHaveCount(2);
+        await page.getByRole("button", { name: "Departing: Now" }).click();
+        await page.getByLabel("Depart after").fill("2026-12-25T07:00");
+        await expect(page.getByText("No timetable data after Tue 1 Dec 2026.")).toHaveCount(2);
+        await expectAccessible(page);
+      });
+    });
+
     test("a train's stops, with earlier stops folded and unfolded, have no accessibility violations", async ({
       page,
     }) => {
