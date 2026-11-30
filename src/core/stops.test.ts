@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import realJson from "../../scripts/fixtures/gtfs-2026-11-27/timetable.json" with { type: "json" };
 import { searchJourneys } from "./search.ts";
 import { buildIndex } from "./stationIndex.ts";
-import { stoppingPattern } from "./stops.ts";
+import { findTrip, rideOn, stoppingPattern } from "./stops.ts";
 import { formatClock, parseLocalDateTime } from "./time.ts";
 import { parseTimetable } from "./timetable.ts";
 
@@ -91,5 +91,51 @@ describe("stoppingPattern on the real feed published 2026-11-27", () => {
       relativeToDate: "20261201",
     });
     expect(pattern.stops.every((stop) => stop.dayOffset === -1)).toBe(true);
+  });
+});
+
+describe("findTrip on the real feed published 2026-11-27", () => {
+  test("finds a train by its service date and number", () => {
+    const tripIdx = findTrip(real, "20261130", "8807");
+    expect(tripIdx).toBeDefined();
+    const trip = real.trips[tripIdx ?? 0];
+    expect(trip[4]).toBe("8807");
+    expect(trip[3]).toBe("Waurn Ponds");
+  });
+
+  test("finds nothing for a number that doesn't run that day, or a date outside the feed", () => {
+    expect(findTrip(real, "20261130", "1")).toBeUndefined();
+    expect(findTrip(real, "20270601", "8807")).toBeUndefined();
+  });
+});
+
+describe("rideOn on the real feed published 2026-11-27", () => {
+  const station = (stationCode: string) => real.stations.findIndex((s) => s.code === stationCode);
+  const tripIdx = findTrip(real, "20261130", "8807") ?? -1;
+  const stops = real.trips[tripIdx][5];
+  const indexOf = (stationCode: string) => stops.findIndex(([s]) => s === station(stationCode));
+
+  test("boards at From and leaves at To", () => {
+    expect(rideOn(real, tripIdx, station("SSS"), station("LRA"))).toEqual({
+      boardIdx: 0,
+      alightIdx: indexOf("LRA"),
+    });
+  });
+
+  test("doesn't leave where the train only picks up, or before boarding", () => {
+    // Footscray only picks up on the way out of Melbourne.
+    expect(rideOn(real, tripIdx, station("SSS"), station("FSY"))).toEqual({ boardIdx: 0 });
+    expect(rideOn(real, tripIdx, station("LRA"), station("SSS"))).toEqual({
+      boardIdx: indexOf("LRA"),
+    });
+  });
+
+  test("doesn't board where the train only sets down, or at a station it skips", () => {
+    // Waurn Ponds, the terminus, only sets down.
+    expect(rideOn(real, tripIdx, station("WPP"), undefined)).toEqual({ boardIdx: -1 });
+    expect(rideOn(real, tripIdx, station("WBL"), station("LRA"))).toEqual({
+      boardIdx: -1,
+      alightIdx: indexOf("LRA"),
+    });
   });
 });

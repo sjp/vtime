@@ -1,6 +1,7 @@
 // A trip's stopping pattern: every stop it makes, with times as instants and whether
 // passengers can board and alight there.
 
+import { activeServices } from "./calendar.ts";
 import { dayOffset, serviceInstant } from "./time.ts";
 import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
 
@@ -48,8 +49,8 @@ interface PatternOptions {
 
 /**
  * Every stop of trip `tripIdx` (an index into Timetable.trips) running on the YYYYMMDD
- * service day `serviceDate`. `fromIdx` is the stop you board at; the stops before it are
- * still listed, marked as passed.
+ * service day `serviceDate`. `fromIdx` is the stop you board at, or -1 if you don't board
+ * this train; the stops before it are still listed, marked as passed.
  */
 export function stoppingPattern(
   timetable: Timetable,
@@ -82,4 +83,43 @@ export function stoppingPattern(
     line: timetable.lines[route.line],
     stops,
   };
+}
+
+/**
+ * The index into Timetable.trips of the trip with train number `trainNo` running on the
+ * YYYYMMDD service day `serviceDate`, or undefined if no such train runs that day. A
+ * train number names at most one trip a day, which the timetable build checks.
+ */
+export function findTrip(
+  timetable: Timetable,
+  serviceDate: string,
+  trainNo: string,
+): number | undefined {
+  const active = activeServices(timetable, serviceDate);
+  const found = timetable.trips.findIndex(
+    ([serviceId, , , , number]) => number === trainNo && active.has(serviceId),
+  );
+  return found === -1 ? undefined : found;
+}
+
+/**
+ * Where on trip `tripIdx` you'd ride from station `from` to station `to` (indexes into
+ * Timetable.stations, either undefined when not chosen), as indexes into the trip's stops.
+ * `boardIdx` is -1 unless the train picks up at `from`. `alightIdx` is set only where the
+ * train sets down at `to` after the stop you board at.
+ */
+export function rideOn(
+  timetable: Timetable,
+  tripIdx: number,
+  from: number | undefined,
+  to: number | undefined,
+): { boardIdx: number; alightIdx?: number } {
+  const stops = timetable.trips[tripIdx][5];
+  const boardIdx = stops.findIndex(
+    ([station, , , flags]) => station === from && (flags & NO_PICKUP) === 0,
+  );
+  const alightIdx = stops.findIndex(
+    ([station, , , flags], i) => station === to && i > boardIdx && (flags & NO_DROPOFF) === 0,
+  );
+  return alightIdx === -1 ? { boardIdx } : { boardIdx, alightIdx };
 }

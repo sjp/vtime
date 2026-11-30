@@ -1,9 +1,21 @@
 // The search in the page's query string, so a search can be shared or bookmarked:
-// `?from=SSS&to=LRA&at=2026-11-30T18:00&view=board`, where every parameter is optional.
+// `?from=SSS&to=LRA&at=2026-11-30T18:00&view=board&trip=20261130.8807`, where every
+// parameter is optional.
 
 import { formatLocalDateTime, parseLocalDateTime } from "./time.ts";
 
 export type View = "trains" | "board";
+
+/**
+ * One train on one day: its YYYYMMDD service date and its train number, written
+ * "20261130.8807". Train numbers repeat across days, but never within a service day.
+ */
+interface TripRef {
+  date: string;
+  trainNo: string;
+}
+
+const TRIP_PATTERN = /^(\d{8})\.([0-9A-Za-z]+)$/;
 
 export interface Query {
   /**
@@ -15,6 +27,8 @@ export interface Query {
   /** The instant to search from, or undefined for "now". */
   at?: number | undefined;
   view?: View | undefined;
+  /** The train whose stops are open. */
+  trip?: TripRef | undefined;
 }
 
 function code(value: string | null): string | undefined {
@@ -23,7 +37,7 @@ function code(value: string | null): string | undefined {
 }
 
 /**
- * Reads a query string (with or without its "?"). A malformed time or view is left out, so
+ * Reads a query string (with or without its "?"). A malformed time, view or trip is left out, so
  * a mangled link still opens the app. Codes are read case-insensitively.
  */
 export function parseQuery(search: string): Query {
@@ -34,6 +48,7 @@ export function parseQuery(search: string): Query {
   const atText = params.get("at");
   const at = atText === null ? undefined : parseLocalDateTime(atText);
   const view = params.get("view");
+  const trip = TRIP_PATTERN.exec(params.get("trip")?.trim() ?? "");
   if (from !== undefined) {
     query.from = from;
   }
@@ -45,6 +60,9 @@ export function parseQuery(search: string): Query {
   }
   if (view === "trains" || view === "board") {
     query.view = view;
+  }
+  if (trip !== null) {
+    query.trip = { date: trip[1], trainNo: trip[2] };
   }
   return query;
 }
@@ -66,6 +84,9 @@ export function formatQuery(query: Query): string {
   }
   if (query.view === "board") {
     params.set("view", "board");
+  }
+  if (query.trip !== undefined) {
+    params.set("trip", `${query.trip.date}.${query.trip.trainNo}`);
   }
   // URLSearchParams escapes ":" in the time, which is legal as is in a query string.
   const text = params.toString().replaceAll("%3A", ":");
