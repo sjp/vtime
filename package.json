@@ -13,7 +13,8 @@
     "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:browser": "playwright test",
     "timetable": "node scripts/build-timetable.ts --out public/timetable.json",
-    "timetable:fixture": "node scripts/build-fixtures.ts"
+    "timetable:fixture": "node scripts/build-fixtures.ts",
+    "images": "node scripts/generate-site-images.ts"
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

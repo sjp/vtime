@@ -34,6 +34,11 @@ jobs:
         run: |
           npm run timetable:fixture
           git diff --exit-code -- scripts/fixtures
+      # The committed icons and link preview must match what their script draws.
+      - name: Check the site images are up to date
+        run: |
+          npm run images
+          git diff --exit-code -- public
       - run: npm test
       # Absolute addresses for link previews.
       - run: npm run build
