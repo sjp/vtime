@@ -1,10 +1,61 @@
 # vtime
 
-vtime is a static single-page app for V/Line regional trains. It answers the question
-"which train on this departure board do I get on?" It is built with Vite, Preact and
-signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
+vtime answers the question **"which V/Line train on this departure board do I get on?"**
+It is a static single-page app for Victoria's regional trains, hosted on GitHub Pages at
+<https://sjp.github.io/vtime/>.
+
+## The problem
+
+Departure boards at V/Line stations, especially Southern Cross in Melbourne, list each
+train only by where it terminates: "Waurn Ponds", "Warrnambool", "Wendouree". If you're
+going to a station along the way, such as Lara, you have to know which of those terminals
+serve it, and even that isn't enough, because trains to the same terminal can stop at
+different stations. On a Monday evening the 19:25 to Warrnambool stops at Geelong but not
+at Lara, while every Waurn Ponds train stops at both.
+
+## What it does
+
+- Pick a **from** and a **to** station (searchable, with recent stations first and a
+  button for the station nearest you), or swap them round.
+- **Trains** lists only the direct trains that stop at both, the way the board shows
+  them: `20:35  Waurn Ponds`, a live `in 12 min` countdown, `arr Lara 21:25` and the
+  train number. **Board** lists every departure from the station, marked ✓ or ✗ for
+  whether it stops at your destination. The tab you used last is remembered.
+- Times start from now in Melbourne time, or from any date and time you choose, with
+  buttons for earlier and later trains.
+- Tap a train to see its whole stopping pattern.
+- It warns when the date is outside the timetable it has, when that timetable is more
+  than 21 days old, and when a date has under 60 % of the usual number of trains for
+  its weekday, which usually means planned works with replacement coaches.
+- The search lives in the address, so it can be bookmarked or shared, and the app
+  reopens on your last pair of stations.
+
+It has no live data: no platforms, delays or cancellations. Check
+[vline.com.au](https://www.vline.com.au/) before you travel.
+
+## How it works
+
+```
+GTFS Schedule feed ──► Timetable workflow ──► timetable-data release ──► CI deploy ──► GitHub Pages
+ (Transport Victoria    (weekly; rebuilds       (timetable.json,          (downloads it     (the browser
+  open data)             when the feed           feed-meta.json)           into dist/)       searches it
+                         changes)                                                            locally)
+```
+
+There's no server. A scheduled workflow turns the public GTFS Schedule feed into one
+compact `timetable.json` of V/Line trains, the site downloads it once, and every search
+runs in the browser.
 
 ## Development
+
+To run the app locally, get a timetable and start the dev server:
+
+```sh
+npm ci
+npm run timetable                    # the real feed, or
+npm run timetable:fixture -- --dev   # the committed 2026-11-27 fixture, offline
+npm run dev
+```
 
 - `npm run dev` starts the dev server.
 - `npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build.
@@ -17,6 +68,8 @@ signals, and hosted on GitHub Pages at <https://sjp.github.io/vtime/>.
   `npm run timetable` first so the build includes one.
 - `npm run check` lints, checks formatting and reports unused exports; `npm run fmt`
   formats the code.
+- `npm run images` redraws the icons and the link preview picture in `public/` from
+  `scripts/generate-site-images.ts`. CI fails if the committed copies are out of date.
 - `npm run timetable` downloads the GTFS Schedule feed and builds the V/Line timetable
   into `public/timetable.json` (not committed) for the dev server. It refuses to write a
   timetable that fails its sanity checks. Its options, such as building from a local
@@ -61,7 +114,9 @@ and the last view (`vtime:view`) in `localStorage`, as JSON with a version numbe
 with stations in it takes precedence over the stored ones. Without storage, for example in
 some private browsing modes, the app works the same but forgets between visits.
 
-## Melbourne time
+## Conventions
+
+### Melbourne time
 
 Timetables, departure times and "today" are always in Melbourne time, whatever the
 device's time zone, so a phone set to another zone still shows the times on the station
@@ -71,7 +126,35 @@ the lint rule `no-restricted-properties` in `.oxlintrc.json` fails `npm run chec
 calls such as `getHours()`, `toLocaleTimeString()` or `Intl.DateTimeFormat` anywhere else.
 Its unit tests run under several device time zones to prove the result doesn't change.
 
+### Where code goes
+
+- `src/core/` holds the pure logic (time, calendars, searches, warnings). It has no DOM
+  and its tests run in Node.
+- `src/ui/` holds the Preact components and hooks, tested with a DOM.
+- `scripts/` holds build-time code (the timetable build, fixture tools and image
+  generator), tested with `node --test`. Types shared by the build script and the app
+  live in `src/core/timetable.ts`, and scripts import them from there.
+- `config/` holds the Vite plugins.
+
+### Fixtures and test time
+
+Tests never use the live feed. `scripts/fixtures/gtfs-2026-11-27/` is a trimmed copy of the
+real feed published on 2026-11-27, and `scripts/fixtures/gtfs-synthetic/` is a small
+made-up feed for edge cases. Each has the `timetable.json` the build script makes of it,
+which `npm run timetable:fixture` regenerates. Unit tests run on a fake clock set to
+Monday 2026-11-30 18:00 Melbourne time (`src/test/fakeClock.ts`), and the browser tests
+start their clock at the same moment, so results match the fixture timetable.
+
+## Disclaimer
+
+vtime is an unofficial app. It is not affiliated with, endorsed by or connected to V/Line
+or Transport Victoria. Timetables can change at short notice, so check
+[vline.com.au](https://www.vline.com.au/) before you travel.
+
 ## Licence
+
+The code is licensed under the [MIT licence](LICENSE). The MIT licence covers only the
+code, not the timetable data.
 
 Timetable data © State of Victoria (Department of Transport and Planning), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and available from
