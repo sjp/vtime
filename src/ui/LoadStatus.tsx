@@ -27,6 +27,7 @@ const MESSAGES: Record<LoadErrorKind, string> = {
   network: "Couldn't load the timetable. Check your connection and try again.",
   missing: "The timetable isn't available right now. Please try again later.",
   format: "This page is out of date, please reload.",
+  unexpected: "Something went wrong loading the timetable. Please try again.",
 };
 
 /** Says why the timetable didn't load and offers to try again. */

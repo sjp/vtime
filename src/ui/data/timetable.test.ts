@@ -10,10 +10,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 /** Answers every fetch with `respond`'s response, or fails it with what `respond` throws. */
-function mockFetch(respond: () => Response | Promise<Response>) {
-  const fetch = vi.fn<() => Promise<Response>>(() => {
+function mockFetch(respond: (init: RequestInit) => Response | Promise<Response>) {
+  const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((_url, init) => {
     try {
-      return Promise.resolve(respond());
+      return Promise.resolve(respond(init));
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
@@ -31,11 +31,12 @@ test("loads, checks and indexes the timetable", async () => {
   const loading = loadTimetable();
   expect(timetableState.value).toEqual({ status: "loading" });
   await loading;
-  expect(fetch).toHaveBeenCalledWith("./timetable.json", { cache: "no-cache" });
+  expect(fetch).toHaveBeenCalledWith("./timetable.json", requestWith("no-cache"));
   const state = timetableState.value;
   if (state.status !== "ready") {
     throw new Error(`Expected ready, got ${JSON.stringify(state)}`);
   }
+  expect(state.unchecked).toBe(false);
   expect(state.timetable.stations).toHaveLength(realJson.stations.length);
   const sss = state.index.stationByCode.get("SSS") ?? -1;
   expect(state.timetable.stations[sss]?.code).toBe("SSS");
@@ -118,4 +119,95 @@ test("keeps the latest load's result when an earlier one finishes last", async (
   answers[0]?.(new Response("Not found", { status: 404 }));
   await first;
   expect(timetableState.value.status).toBe("ready");
+});
+
+/** A request that never gets an answer, failing only when its signal aborts it. */
+function stalled(init: RequestInit): Promise<Response> {
+  return new Promise<Response>((_resolve, reject) => {
+    init.signal?.addEventListener("abort", () => {
+      reject(abortReason(init));
+    });
+  });
+}
+
+/** Why a request's signal aborted it, as the error fetch would fail with. */
+function abortReason(init: RequestInit): Error {
+  const reason: unknown = init.signal?.reason;
+  return reason instanceof Error ? reason : new Error(String(reason));
+}
+
+/** The init a fetch is expected to be made with: a cache mode and an abort signal. */
+function requestWith(cache: RequestCache) {
+  return { cache, signal: expect.any(AbortSignal) as unknown };
+}
+
+test("gives up on a request that never answers within 20 s, and offers to retry", async () => {
+  const fetch = mockFetch(stalled);
+  const loading = loadTimetable();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(timetableState.value).toEqual({ status: "loading" });
+  // The fallback to a saved copy has no answer either.
+  expect(fetch).toHaveBeenLastCalledWith("./timetable.json", requestWith("force-cache"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  await loading;
+  expect(timetableState.value).toEqual({
+    status: "error",
+    kind: "network",
+    message: "The timetable didn't arrive within 15 s",
+  });
+});
+
+test("gives up on a download that stalls partway", async () => {
+  mockFetch((init) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"version":'));
+        init.signal?.addEventListener("abort", () => {
+          controller.error(abortReason(init));
+        });
+      },
+    });
+    return new Response(body, { headers: { "content-type": "application/json" } });
+  });
+  const loading = loadTimetable();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await loading;
+  expect(timetableState.value).toMatchObject({ status: "error", kind: "network" });
+});
+
+test("uses the browser's saved copy when the server can't be reached, and says so", async () => {
+  const fetch = mockFetch((init) => {
+    if (init.cache === "force-cache") {
+      return jsonResponse(realJson);
+    }
+    throw new TypeError("Failed to fetch");
+  });
+  await loadTimetable();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: true });
+});
+
+test("uses the saved copy when the server stalls", async () => {
+  mockFetch((init) => (init.cache === "force-cache" ? jsonResponse(realJson) : stalled(init)));
+  const loading = loadTimetable();
+  await vi.advanceTimersByTimeAsync(15_000);
+  await loading;
+  expect(timetableState.value).toMatchObject({ status: "ready", unchecked: true });
+});
+
+test("doesn't fall back to a saved copy when the server answers with an error", async () => {
+  const fetch = mockFetch(() => new Response("Oops", { status: 503 }));
+  await loadTimetable();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(timetableState.value).toMatchObject({ status: "error", kind: "network" });
+});
+
+test("shows an error with Retry, and logs it, when loading fails unexpectedly", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // A response the app can't read at all, standing in for a bug in the load path.
+  mockFetch(() => ({ ok: true, status: 200, headers: null }) as unknown as Response);
+  await loadTimetable();
+  expect(timetableState.value).toMatchObject({ status: "error", kind: "unexpected" });
+  expect(log).toHaveBeenCalledWith(expect.any(TypeError));
+  log.mockRestore();
 });

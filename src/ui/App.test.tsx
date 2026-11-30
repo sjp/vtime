@@ -85,7 +85,8 @@ test("is busy with a loading skeleton until the timetable is ready", async () =>
 });
 
 test("offers to retry after a network error, and loads on retry", async () => {
-  const fetch = mockFetch(offline, ready);
+  // The first load tries the server, then a saved copy, and neither answers.
+  const fetch = mockFetch(offline, offline, ready);
   await act(() => loadTimetable());
   render(<App />);
   expect(screen.getByRole("alert").textContent).toContain(
@@ -97,8 +98,41 @@ test("offers to retry after a network error, and loads on retry", async () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(3);
   expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
+});
+
+test("opens the saved timetable when offline, saying it couldn't check for a newer one", async () => {
+  history.replaceState(null, "", "/?from=SSS&to=LRA");
+  mockFetch(offline, ready);
+  await act(() => loadTimetable());
+  stop = startState();
+  render(<App />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect([...document.querySelectorAll(".warning")].map((banner) => banner.textContent)).toEqual([
+    "Couldn't check for a newer timetable, so this is the copy saved on this device.",
+  ]);
+  expect(document.querySelector(".journey")).not.toBeNull();
+});
+
+test("offers to retry after an unexpected error, and loads on retry", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetch = mockFetch(
+    () => ({ ok: true, status: 200, headers: null }) as unknown as Response,
+    ready,
+  );
+  await act(() => loadTimetable());
+  render(<App />);
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Something went wrong loading the timetable. Please try again.",
+  );
+  expect(log).toHaveBeenCalledOnce();
+  log.mockRestore();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test("says when the timetable is missing", async () => {
