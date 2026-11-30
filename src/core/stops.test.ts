@@ -133,9 +133,7 @@ describe("rideOn on the real feed published 2026-11-27", () => {
   test("doesn't board where the train only sets down, or at a station it skips", () => {
     // Waurn Ponds, the terminus, only sets down.
     expect(rideOn(real, tripIdx, station("WPP"), undefined)).toEqual({ boardIdx: -1 });
-    expect(rideOn(real, tripIdx, station("WBL"), station("LRA"))).toEqual({
-      boardIdx: -1,
-      alightIdx: indexOf("LRA"),
-    });
+    // Without a stop to board at there's no ride, so nowhere to leave either.
+    expect(rideOn(real, tripIdx, station("WBL"), station("LRA"))).toEqual({ boardIdx: -1 });
   });
 });

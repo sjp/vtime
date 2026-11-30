@@ -2,6 +2,7 @@
 // passengers can board and alight there.
 
 import { activeServices } from "./calendar.ts";
+import { alightIndex, boardIndex } from "./ride.ts";
 import { dayOffset, serviceInstant } from "./time.ts";
 import { NO_DROPOFF, NO_PICKUP, type Timetable } from "./timetable.ts";
 
@@ -106,7 +107,8 @@ export function findTrip(
  * Where on trip `tripIdx` you'd ride from station `from` to station `to` (indexes into
  * Timetable.stations, either undefined when not chosen), as indexes into the trip's stops.
  * `boardIdx` is -1 unless the train picks up at `from`. `alightIdx` is set only where the
- * train sets down at `to` after the stop you board at.
+ * train sets down at `to` after the stop you board at, so never when you don't board. The
+ * stops are chosen as the journey search and departure board choose them.
  */
 export function rideOn(
   timetable: Timetable,
@@ -115,11 +117,7 @@ export function rideOn(
   to: number | undefined,
 ): { boardIdx: number; alightIdx?: number } {
   const stops = timetable.trips[tripIdx][5];
-  const boardIdx = stops.findIndex(
-    ([station, , , flags]) => station === from && (flags & NO_PICKUP) === 0,
-  );
-  const alightIdx = stops.findIndex(
-    ([station, , , flags], i) => station === to && i > boardIdx && (flags & NO_DROPOFF) === 0,
-  );
-  return alightIdx === -1 ? { boardIdx } : { boardIdx, alightIdx };
+  const boardIdx = from === undefined ? -1 : boardIndex(stops, from);
+  const alightIdx = boardIdx < 0 || to === undefined ? -1 : alightIndex(stops, to, boardIdx);
+  return alightIdx < 0 ? { boardIdx } : { boardIdx, alightIdx };
 }
