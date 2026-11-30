@@ -86,15 +86,39 @@ npm run dev
 morning, Melbourne time, and publishes it with `feed-meta.json` (the feed's ETag and
 Last-Modified, the build time, trip and station counts, and the dates it covers) as assets
 of the GitHub Release tagged `timetable-data`. It skips the build when the feed's ETag
-hasn't changed, unless it is run by hand with **force**. When it publishes a new timetable
-it starts **CI**, which deploys the site. If the build's sanity checks fail, nothing is
-uploaded and the site keeps the last good timetable. The build runs with a read-only token and
-without npm install scripts; a separate job that runs only `gh` holds the write tokens
-that publish the release and start CI.
+hasn't changed, unless it is run by hand with **force**. If the build's sanity checks fail,
+nothing is uploaded and the site keeps the last good timetable. The build runs with a
+read-only token and without npm install scripts; separate jobs that run only `gh` hold the
+write tokens that publish the release and start CI.
+
+The new `timetable.json` goes up first and `feed-meta.json` last, so the release's ETag only
+moves on once its timetable is in place. The timetable it replaces is kept on the release as
+`timetable.prev.json`. If an upload fails partway, the next run finds the old ETag or a
+missing asset and builds again, without needing **force**.
+
+After publishing, the workflow starts **CI**, which deploys the site, and waits for it, so a
+failed deploy fails the Timetable run too and GitHub notifies the owner. When the feed hasn't
+changed, the workflow still compares the ETag of the timetable the live site serves with the
+release's, and deploys again if the site is behind, so a failed deploy is retried by the next
+weekly run.
 
 Every deploy from `main` downloads `timetable.json` from that release into `dist/` and
 checks with `scripts/check-timetable.ts` that it is valid and covers today. Pull requests
-and branches build and test against the committed fixtures only.
+and branches build and test against the committed fixtures only. Each deploy also serves the
+hashed `assets/` bundles of the two deploys before it, so a browser still holding an older
+`index.html` (Pages lets it cache that for 10 minutes) doesn't get a blank page.
+
+If a new timetable breaks the site, so that its deploys fail, roll back to the previous one:
+
+```sh
+gh release download timetable-data --pattern timetable.prev.json
+mv timetable.prev.json timetable.json
+gh release upload timetable-data timetable.json --clobber
+gh workflow run ci.yml --ref main
+```
+
+The release keeps the newer `feed-meta.json`, so the weekly run doesn't rebuild the same feed,
+and builds again as soon as the feed changes.
 
 To set up a new copy of the repository:
 
