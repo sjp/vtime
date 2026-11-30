@@ -21,8 +21,12 @@ import {
   type PartialPair,
 } from "./storage.ts";
 
-/** How often the clock ticks, so countdowns stay current to the minute. */
-const TICK_MS = 15_000;
+const MINUTE_MS = 60_000;
+/**
+ * How long after each whole minute the clock ticks, so a timer that fires a little early
+ * still lands in the new minute.
+ */
+const TICK_SLACK_MS = 20;
 
 /** Station codes, e.g. "SSS", or undefined when not chosen. */
 export const from = signal<string | undefined>(undefined);
@@ -33,8 +37,10 @@ export const view = signal<View>("trains");
 /** The train whose stops are open, or undefined when none is. */
 export const trip = signal<TripRef | undefined>(undefined);
 /**
- * The current time, ticking every 15 seconds and whenever the page becomes visible again,
- * so countdowns are right as soon as a phone wakes. Tests set it directly.
+ * The current time. It ticks just after each whole minute, since departures fall on whole
+ * minutes and so countdowns change only then, and whenever the page is shown again, so
+ * countdowns are right as soon as a phone wakes or the page comes back from the
+ * back/forward cache. Tests set it directly.
  */
 export const now = signal(Date.now());
 
@@ -230,20 +236,34 @@ function rememberView(): () => void {
   });
 }
 
+/**
+ * Ticks the clock just after every whole minute. Each tick schedules the next from the
+ * time it actually ran, so a timer delayed by a sleeping device doesn't drift. Whole
+ * minutes are the same instants in Melbourne time as in UTC, as Melbourne's offsets are
+ * whole hours.
+ */
 function startClock(): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(tick, MINUTE_MS - (Date.now() % MINUTE_MS) + TICK_SLACK_MS);
+  };
   const tick = () => {
     now.value = Date.now();
+    schedule();
   };
-  const interval = setInterval(tick, TICK_MS);
   const onVisibility = () => {
     if (document.visibilityState === "visible") {
       tick();
     }
   };
   document.addEventListener("visibilitychange", onVisibility);
+  addEventListener("pageshow", tick);
+  schedule();
   return () => {
-    clearInterval(interval);
+    clearTimeout(timer);
     document.removeEventListener("visibilitychange", onVisibility);
+    removeEventListener("pageshow", tick);
   };
 }
 

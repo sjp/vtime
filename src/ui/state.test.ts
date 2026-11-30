@@ -253,13 +253,22 @@ describe("storage", () => {
 });
 
 describe("the clock", () => {
-  test("ticks every 15 seconds", () => {
+  test("ticks just after each whole minute, however far into a minute it starts", () => {
+    // 18:00:40 in Melbourne, then 18:01:00, 18:02:00 and so on.
+    const start40 = Date.UTC(2026, 10, 30, 7, 0, 40);
+    vi.setSystemTime(start40);
     start();
-    const startTime = now.value;
-    vi.advanceTimersByTime(14_999);
-    expect(now.value).toBe(startTime);
-    vi.advanceTimersByTime(1);
-    expect(now.value).toBe(startTime + 15_000);
+    expect(now.value).toBe(start40);
+    vi.advanceTimersByTime(19_999);
+    expect(now.value).toBe(start40);
+    for (const minute of [1, 2, 3].map((n) => Date.UTC(2026, 10, 30, 7, n, 0))) {
+      vi.advanceTimersByTime(minute + 1_000 - Date.now());
+      expect(now.value).toBeGreaterThanOrEqual(minute);
+      expect(now.value).toBeLessThan(minute + 1_000);
+      const ticked = now.value;
+      vi.advanceTimersByTime(58_000);
+      expect(now.value).toBe(ticked);
+    }
   });
 
   test("ticks when the page becomes visible again", () => {
@@ -267,6 +276,14 @@ describe("the clock", () => {
     const startTime = now.value;
     vi.setSystemTime(startTime + 5 * 60_000);
     document.dispatchEvent(new Event("visibilitychange"));
+    expect(now.value).toBe(startTime + 5 * 60_000);
+  });
+
+  test("ticks when the page is restored from the back/forward cache", () => {
+    start();
+    const startTime = now.value;
+    vi.setSystemTime(startTime + 5 * 60_000);
+    dispatchEvent(new Event("pageshow"));
     expect(now.value).toBe(startTime + 5 * 60_000);
   });
 
