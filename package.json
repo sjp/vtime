@@ -11,6 +11,7 @@
     "fmt": "oxfmt",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --testTimeout=30000",
+    "test:browser": "playwright test",
     "timetable": "node -e \"console.error('Not implemented yet: builds public/timetable.json from the GTFS feed'); process.exit(1)\"",
     "timetable:fixture": "node -e \"console.error('Not implemented yet: builds the trimmed test fixture from the GTFS feed'); process.exit(1)\""
   },
