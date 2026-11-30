@@ -13,6 +13,9 @@ name: Timetable
 # After publishing, it starts CI to deploy the site and waits for it, so a failed deploy
 # fails this run too. When the feed hasn't changed but the live site still serves an older
 # timetable than the release (because an earlier deploy failed), it deploys again.
+#
+# Last, it checks the pipeline is still alive, and fails (emailing the owner) when the live
+# or released timetable ends within 14 days or the feed hasn't changed for over 35 days.
 
 on:
   # Weekly, on Sunday at 07:30 AEDT (06:30 AEST). The feed usually changes about once a
@@ -282,3 +285,80 @@ jobs:
           fi
           echo "Deploying with CI run https://github.com/$GH_REPO/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
           gh run watch "$run_id" --exit-status --interval 30
+
+  # Fails the run, which emails the owner, when the data pipeline looks stopped: when the
+  # timetable the live site serves, or the release's, ends within 14 days, or when the feed
+  # hasn't changed (and so produced no new build) for over 35 days. The feed usually changes
+  # about weekly and covers several weeks ahead, so either means the feed, this workflow or
+  # the deploy has stalled, and it says so while the site still has two weeks of trains.
+  # It runs after the other jobs, whatever their result, and only runs gh, curl and jq.
+  liveness:
+    needs: [build, publish, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To download the release's assets.
+      contents: read
+    env:
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Check the timetable covers the coming weeks and the feed is still changing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_URL: https://sjp.github.io/vtime/
+          ENDS_WITHIN_DAYS: 14
+          NO_BUILD_DAYS: 35
+        run: |
+          failed=0
+          fail() {
+            echo "::error::$1"
+            echo "- $1" >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          }
+          horizon=$(TZ=Australia/Melbourne date -d "+$ENDS_WITHIN_DAYS days" +%Y%m%d)
+
+          # The YYYYMMDD validTo of a timetable.json or feed-meta.json, failing if it ends
+          # within the next ENDS_WITHIN_DAYS days, Melbourne time.
+          check_ends() {
+            local valid_to
+            valid_to=$(jq -r '.validTo // empty' "$2" 2> /dev/null || true)
+            if [ -z "$valid_to" ]; then
+              fail "Couldn't read the $1 timetable's last date."
+            elif [[ "$valid_to" < "$horizon" ]]; then
+              fail "The $1 timetable ends on $valid_to, within $ENDS_WITHIN_DAYS days."
+            else
+              echo "The $1 timetable runs until $valid_to."
+            fi
+          }
+
+          mkdir -p liveness
+          if ! curl -fsSL --retry 3 -H "Cache-Control: no-cache" -o liveness/live.json "${SITE_URL}timetable.json?run=$GITHUB_RUN_ID"; then
+            fail "Couldn't download the live site's timetable.json."
+          fi
+          check_ends "live site's" liveness/live.json
+
+          if ! gh release download "$TAG" --pattern timetable.json --pattern feed-meta.json --dir liveness/release; then
+            fail "Couldn't download timetable.json and feed-meta.json from the $TAG release."
+          fi
+          check_ends "release's" liveness/release/timetable.json
+
+          # When the feed last changed: its Last-Modified header, or the build time when the
+          # feed didn't send one. A rebuild for a change to the build code alone doesn't count.
+          changed=$(jq -r 'if .feed.lastModified != "" then .feed.lastModified else .generated end' liveness/release/feed-meta.json 2> /dev/null || true)
+          if [ -z "$changed" ] || ! changed_at=$(date -u -d "$changed" +%s 2> /dev/null); then
+            fail "Couldn't read when the feed last changed from the release's feed-meta.json."
+          else
+            days=$((($(date -u +%s) - changed_at) / 86400))
+            if [ "$days" -gt "$NO_BUILD_DAYS" ]; then
+              fail "The feed last changed $days days ago ($changed), so there's been no new build for over $NO_BUILD_DAYS days."
+            else
+              echo "The feed last changed $days days ago ($changed)."
+            fi
+          fi
+
+          if [ "$failed" -ne 0 ]; then
+            echo "If the schedule was disabled, re-enable it as the README describes, then run this workflow by hand." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

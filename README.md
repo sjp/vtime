@@ -141,6 +141,23 @@ gh workflow run ci.yml --ref main
 The release keeps the newer `feed-meta.json`, so the weekly run doesn't rebuild the same feed,
 and builds again as soon as the feed changes.
 
+Every Timetable run ends by checking that the pipeline is still alive, and fails (so GitHub
+emails the owner) when the timetable the live site serves, or the release's, ends within 14
+days, or when the feed hasn't changed, and so produced no new build, for more than 35 days.
+The feed normally changes about weekly and covers several weeks ahead, so either means the
+feed, the workflow or the deploy has stalled, while the site still has two weeks of trains.
+
+GitHub disables scheduled workflows in a public repository after 60 days without repository
+activity (open Dependabot pull requests don't count unless they're merged), and emails the
+owner shortly before it does. Once disabled, the weekly run stops and nothing fails, so watch
+for that email. To re-enable the schedule:
+
+1. Open the repository's **Actions** tab and choose the **Timetable** workflow.
+2. Click **Enable workflow** in the banner that says the workflow was disabled (or run
+   `gh workflow enable timetable.yml`).
+3. Run the workflow by hand (**Run workflow**, or `gh workflow run timetable.yml`) to pick
+   up any feed changes missed while it was off.
+
 To set up a new copy of the repository:
 
 1. In **Settings → Pages**, set **Source** to **GitHub Actions**.
