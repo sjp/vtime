@@ -47,6 +47,44 @@ test("returns focus to the row when the close button closes the stops", async ({
   await expect(row).toBeFocused();
 });
 
+test("Back closes the stops on the same search, and Forward reopens them", async ({ page }) => {
+  await page.goto("./?from=SSS&to=GEL");
+  await page.goto("./?from=SSS&to=LRA&at=2026-11-30T20:30");
+  const row = rows(page).filter({ hasText: "#8807" }).getByRole("button");
+  await row.click();
+  const dialog = page.getByRole("dialog", { name: "20:35 Waurn Ponds" });
+  await expect(dialog).toBeVisible();
+
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\?from=SSS&to=LRA&at=2026-11-30T20:30$/);
+  await expect(page.getByRole("combobox", { name: "To" })).toHaveValue("Lara");
+  await expect(row).toBeFocused();
+
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/&trip=20261130\.8807$/);
+
+  // Closing the reopened stops goes back again, rather than leaving an entry that
+  // Forward would reopen them from.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\?from=SSS&to=LRA&at=2026-11-30T20:30$/);
+  await expect(row).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?from=SSS&to=GEL$/);
+});
+
+test("closing the stops of a train opened from a link stays on the site", async ({ page }) => {
+  await page.goto("./?from=SSS&to=LRA&at=2026-11-30T20:30&trip=20261130.8807");
+  const dialog = page.getByRole("dialog", { name: "20:35 Waurn Ponds" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\?from=SSS&to=LRA&at=2026-11-30T20:30$/);
+  await expect(rows(page).first().getByRole("button")).toBeFocused();
+});
+
 test("a link to a train opens its stops, with the earlier stops folded away", async ({ page }) => {
   await page.goto("./?from=GEL&to=WPP&trip=20261130.8807");
   const dialog = page.getByRole("dialog", { name: "21:42 Waurn Ponds" });
