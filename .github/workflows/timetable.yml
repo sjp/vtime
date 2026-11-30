@@ -1,0 +1,114 @@
+name: Timetable
+
+# Builds timetable.json from the V/Line GTFS Schedule feed and publishes it, with
+# feed-meta.json, as assets of the release tagged timetable-data. Every Pages deploy
+# downloads the timetable from there. If the build's sanity checks fail, nothing is
+# uploaded and the site keeps the last good timetable.
+
+on:
+  # Weekly, on Sunday at 07:30 AEDT (06:30 AEST). The feed usually changes about once a
+  # week, and the build runs only when the feed's ETag has changed since the last one.
+  schedule:
+    - cron: "30 20 * * 6"
+  # Run by hand to pick up an urgent change, or to bootstrap the release.
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if the feed's ETag hasn't changed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timetable
+  cancel-in-progress: false
+
+env:
+  TAG: timetable-data
+
+jobs:
+  build-timetable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # To create the release and upload its assets.
+      contents: write
+      # To start the CI workflow that deploys the site.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Read the previous build's feed ETag
+        id: previous
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release download "$TAG" --pattern feed-meta.json --dir previous
+            echo "etag=$(node -p "require('./previous/feed-meta.json').feed.etag")" >> "$GITHUB_OUTPUT"
+          else
+            echo "There is no $TAG release yet, so this is the first build."
+          fi
+
+      - name: Build the timetable
+        id: build
+        env:
+          ETAG: ${{ steps.previous.outputs.etag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          mkdir -p out
+          args=(--out out/timetable.json --meta out/feed-meta.json)
+          if [ "$FORCE" != "true" ] && [ -n "$ETAG" ]; then
+            args+=(--if-none-match "$ETAG")
+          fi
+          result=$(node scripts/build-timetable.ts "${args[@]}")
+          if [ "$result" = "unchanged" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The feed's ETag ($ETAG) hasn't changed since the last build, so nothing was published." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish the release assets
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          {
+            echo "The V/Line train timetable used by vtime, built from the GTFS Schedule feed. The Timetable workflow replaces these assets whenever the feed changes."
+            echo
+            node scripts/feed-meta.ts out/feed-meta.json
+            echo
+            echo "Timetable data © State of Victoria (Department of Transport and Planning), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and available from <https://opendata.transport.vic.gov.au/>."
+          } > out/notes.md
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "Timetable data" --notes-file out/notes.md --latest=false --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" out/timetable.json out/feed-meta.json --clobber
+          gh release edit "$TAG" --notes-file out/notes.md
+
+      # Unlike a push, a workflow_dispatch sent with GITHUB_TOKEN does start a workflow run.
+      - name: Deploy the site with the new timetable
+        if: steps.build.outputs.changed == 'true'
+        run: gh workflow run ci.yml --ref main
+
+      - name: Write the job summary
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          previous=()
+          if [ -f previous/feed-meta.json ]; then
+            previous=(previous/feed-meta.json)
+          fi
+          {
+            echo "## Published timetable"
+            echo
+            node scripts/feed-meta.ts out/feed-meta.json "${previous[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
