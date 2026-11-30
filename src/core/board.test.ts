@@ -32,6 +32,7 @@ function board(
   to: string | undefined,
   start: number,
   options: SearchOptions,
+  onlyTo = false,
 ) {
   return searchBoard(
     timetable,
@@ -40,6 +41,7 @@ function board(
     to === undefined ? undefined : station(timetable, to),
     start,
     options,
+    onlyTo,
   );
 }
 
@@ -149,6 +151,27 @@ describe("searchBoard on the real feed published 2026-11-27", () => {
     const warrnambool = later.filter((row) => row.terminal === "Warrnambool");
     expect(warrnambool.length).toBeGreaterThan(0);
     expect(warrnambool.every((row) => row.match.kind === "wrong-way")).toBe(true);
+  });
+
+  test("with onlyTo, lists exactly the trains the journey search finds, as many as asked for", () => {
+    const start = at("2026-11-30T19:00");
+    const options = { after: 10, before: 6 };
+    const { earlier, later } = board(real, "SSS", "LRA", start, options, true);
+    const journeys = searchJourneys(
+      real,
+      buildIndex(real).stationTrips,
+      station(real, "SSS"),
+      station(real, "LRA"),
+      start,
+      options,
+    );
+    const key = (row: { trainNo: string; dep: number; serviceDate: string }) =>
+      `${row.serviceDate} ${row.trainNo} ${String(row.dep)}`;
+    expect(earlier.map((row) => key(row))).toEqual(journeys.earlier.map((row) => key(row)));
+    expect(later.map((row) => key(row))).toEqual(journeys.later.map((row) => key(row)));
+    expect(later).toHaveLength(10);
+    expect(earlier).toHaveLength(6);
+    expect([...earlier, ...later].every((row) => row.match.kind === "yes")).toBe(true);
   });
 
   test("flows past midnight with day offsets", () => {

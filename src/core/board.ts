@@ -136,6 +136,7 @@ function collect(
   to: number | undefined,
   directions: ReadonlySet<number>,
   serviceDate: string,
+  onlyTo: boolean,
 ): BoardCandidate[] {
   const services = activeServices(timetable, serviceDate);
   const found: BoardCandidate[] = [];
@@ -157,6 +158,9 @@ function collect(
       continue;
     }
     const { kind, alightIdx } = classify(timetable, tripIdx, boardIdx, to, directions);
+    if (onlyTo && kind !== "yes") {
+      continue;
+    }
     found.push({
       dep: base + stops[boardIdx][2] * MINUTE,
       arr: alightIdx < 0 ? 0 : base + stops[alightIdx][1] * MINUTE,
@@ -198,8 +202,9 @@ function toRow(timetable: Timetable, startDate: string, candidate: BoardCandidat
  * instant `start`, as a departure board lists them: up to `after` at or after it and up to
  * `before` earlier, in departure order, then train number. A train counts as a departure
  * if it picks up at `from` and has a later stop. With a destination `to`, each row says
- * whether the train takes you there; without one, every row's match is "none".
- * `stationTrips` comes from buildIndex.
+ * whether the train takes you there; without one, every row's match is "none". With
+ * `onlyTo`, the board lists only the trains that take you to `to`, counting only those
+ * towards `after` and `before`. `stationTrips` comes from buildIndex.
  */
 export function searchBoard(
   timetable: Timetable,
@@ -208,12 +213,13 @@ export function searchBoard(
   to: number | undefined,
   start: number,
   options: SearchOptions,
+  onlyTo = false,
 ): BoardResult {
   const startDate = melbourneParts(start).date;
   const directions =
     to === undefined ? new Set<number>() : directionsBetween(timetable, stationTrips, from, to);
   const { earlier, later } = searchWindow(timetable, start, options, (serviceDate) =>
-    collect(timetable, stationTrips, from, to, directions, serviceDate),
+    collect(timetable, stationTrips, from, to, directions, serviceDate, onlyTo),
   );
   const toRows = (candidates: BoardCandidate[]) =>
     candidates.map((candidate) => toRow(timetable, startDate, candidate));
