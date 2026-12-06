@@ -284,6 +284,14 @@ jobs:
             exit 1
           fi
           echo "Deploying with CI run https://github.com/$GH_REPO/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
+          # The dispatch can return the run's id a few seconds before the API serves the
+          # run, and until then gh run watch fails with a 404.
+          for _ in $(seq 1 24); do
+            if gh run view "$run_id" --json status > /dev/null 2>&1; then
+              break
+            fi
+            sleep 5
+          done
           gh run watch "$run_id" --exit-status --interval 30
 
   # Fails the run, which emails the owner, when the data pipeline looks stopped: when the
