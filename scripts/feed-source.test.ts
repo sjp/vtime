@@ -52,7 +52,11 @@ function fakeFetch(listed: string, up: string[]) {
   return { fetcher, requests };
 }
 
-/** Overwrites the uncompressed size stated for every entry, in each header that has one. */
+/**
+ * Overwrites the uncompressed size stated for every entry, in each header that has one. fflate
+ * rejects a deflated entry stated to unpack to more than deflate could produce, before any
+ * limit of ours is checked, so a zip stated to be larger than it is stores its entries.
+ */
 function stateSize(zip: Uint8Array, size: number): Uint8Array {
   const copy = zip.slice();
   const view = new DataView(copy.buffer);
@@ -67,12 +71,15 @@ function stateSize(zip: Uint8Array, size: number): Uint8Array {
   return copy;
 }
 
-const FEED_ZIP = zipSync({
-  "stops.txt": strToU8("stop_id\n1\n"),
-  "trips.txt": strToU8("trip_id\nT\n"),
-  "shapes.txt": strToU8("shape_id\nS\n"),
-  "agency.txt": strToU8("agency_id\nA\n"),
-});
+const FEED_ZIP = zipSync(
+  {
+    "stops.txt": strToU8("stop_id\n1\n"),
+    "trips.txt": strToU8("trip_id\nT\n"),
+    "shapes.txt": strToU8("shape_id\nS\n"),
+    "agency.txt": strToU8("agency_id\nA\n"),
+  },
+  { level: 0 },
+);
 
 await test("the catalogue's feed URL is used when it answers a HEAD request", async () => {
   const { fetcher } = fakeFetch(LISTED, [LISTED, FALLBACK]);
@@ -196,16 +203,19 @@ await test("a feed file stated to unpack to over the limit for one file fails", 
 });
 
 await test("a nested feed archive stated to unpack to over the limit fails", () => {
-  const nested = stateSize(zipSync({ "1/google_transit.zip": FEED_ZIP }), 300 * MB);
+  const nested = stateSize(zipSync({ "1/google_transit.zip": FEED_ZIP }, { level: 0 }), 300 * MB);
   assert.throws(() => readFeedZip(nested), /1\/google_transit\.zip would unpack to 300\.0 MB/);
 });
 
 await test("feed files that together unpack to over the limit fail", () => {
-  const files = zipSync({
-    "stops.txt": strToU8("a"),
-    "trips.txt": strToU8("b"),
-    "routes.txt": strToU8("c"),
-  });
+  const files = zipSync(
+    {
+      "stops.txt": strToU8("a"),
+      "trips.txt": strToU8("b"),
+      "routes.txt": strToU8("c"),
+    },
+    { level: 0 },
+  );
   assert.throws(
     () => readFeedZip(stateSize(files, 200 * MB)),
     /The feed's files would unpack to over the 512\.0 MB limit/,
